@@ -46,25 +46,27 @@ jobs:
 
       - name: Decode secrets
         run: |
-          echo "POSTGRES_DB=$(echo "$POSTGRES_DB" | base64 -d)"                       >> $GITHUB_ENV
-          echo "POSTGRES_USER=$(echo "$POSTGRES_USER" | base64 -d)"                   >> $GITHUB_ENV
-          echo "POSTGRES_PASSWORD=$(echo "$POSTGRES_PASSWORD" | base64 -d)"           >> $GITHUB_ENV
-          echo "SECRET_KEY=$(echo "$SECRET_KEY" | base64 -d)"                         >> $GITHUB_ENV
-          echo "JWT_SECRET_KEY=$(echo "$JWT_SECRET_KEY" | base64 -d)"                 >> $GITHUB_ENV
-          echo "DOMAIN=$(echo "$DOMAIN" | base64 -d)"                                 >> $GITHUB_ENV
-          echo "LETSENCRYPT_EMAIL=$(echo "$LETSENCRYPT_EMAIL" | base64 -d)"           >> $GITHUB_ENV
-          echo "SMTP_HOST=$(echo "$SMTP_HOST" | base64 -d)"                           >> $GITHUB_ENV
-          echo "SMTP_PORT=$(echo "$SMTP_PORT" | base64 -d)"                           >> $GITHUB_ENV
-          echo "SMTP_USER=$(echo "$SMTP_USER" | base64 -d)"                           >> $GITHUB_ENV
-          echo "SMTP_PASSWORD=$(echo "$SMTP_PASSWORD" | base64 -d)"                   >> $GITHUB_ENV
-          echo "EMAIL_FROM=$(echo "$EMAIL_FROM" | base64 -d)"                                     >> $GITHUB_ENV
-          echo "FRIENDLY_CAPTCHA_SECRET=$(echo "$FRIENDLY_CAPTCHA_SECRET" | base64 -d)"           >> $GITHUB_ENV
-          echo "OBJECTSTORE_ACCESS_KEY=$(echo "$OBJECTSTORE_ACCESS_KEY" | base64 -d)" >> $GITHUB_ENV
-          echo "OBJECTSTORE_SECRET_KEY=$(echo "$OBJECTSTORE_SECRET_KEY" | base64 -d)" >> $GITHUB_ENV
-          echo "OBJECTSTORE_BUCKET=$(echo "$OBJECTSTORE_BUCKET" | base64 -d)"         >> $GITHUB_ENV
-          echo "BACKUP_ACCESS_KEY=$(echo "$BACKUP_ACCESS_KEY" | base64 -d)"           >> $GITHUB_ENV
-          echo "BACKUP_SECRET_KEY=$(echo "$BACKUP_SECRET_KEY" | base64 -d)"           >> $GITHUB_ENV
-          echo "BACKUP_BUCKET=$(echo "$BACKUP_BUCKET" | base64 -d)"                   >> $GITHUB_ENV
+          {
+            echo "POSTGRES_DB=$(echo "$POSTGRES_DB" | base64 -d)"
+            echo "POSTGRES_USER=$(echo "$POSTGRES_USER" | base64 -d)"
+            echo "POSTGRES_PASSWORD=$(echo "$POSTGRES_PASSWORD" | base64 -d)"
+            echo "SECRET_KEY=$(echo "$SECRET_KEY" | base64 -d)"
+            echo "JWT_SECRET_KEY=$(echo "$JWT_SECRET_KEY" | base64 -d)"
+            echo "DOMAIN=$(echo "$DOMAIN" | base64 -d)"
+            echo "LETSENCRYPT_EMAIL=$(echo "$LETSENCRYPT_EMAIL" | base64 -d)"
+            echo "SMTP_HOST=$(echo "$SMTP_HOST" | base64 -d)"
+            echo "SMTP_PORT=$(echo "$SMTP_PORT" | base64 -d)"
+            echo "SMTP_USER=$(echo "$SMTP_USER" | base64 -d)"
+            echo "SMTP_PASSWORD=$(echo "$SMTP_PASSWORD" | base64 -d)"
+            echo "EMAIL_FROM=$(echo "$EMAIL_FROM" | base64 -d)"
+            echo "FRIENDLY_CAPTCHA_SECRET=$(echo "$FRIENDLY_CAPTCHA_SECRET" | base64 -d)"
+            echo "OBJECTSTORE_ACCESS_KEY=$(echo "$OBJECTSTORE_ACCESS_KEY" | base64 -d)"
+            echo "OBJECTSTORE_SECRET_KEY=$(echo "$OBJECTSTORE_SECRET_KEY" | base64 -d)"
+            echo "OBJECTSTORE_BUCKET=$(echo "$OBJECTSTORE_BUCKET" | base64 -d)"
+            echo "BACKUP_ACCESS_KEY=$(echo "$BACKUP_ACCESS_KEY" | base64 -d)"
+            echo "BACKUP_SECRET_KEY=$(echo "$BACKUP_SECRET_KEY" | base64 -d)"
+            echo "BACKUP_BUCKET=$(echo "$BACKUP_BUCKET" | base64 -d)"
+          } >> "$GITHUB_ENV"
 
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.2.5
@@ -139,8 +141,9 @@ jobs:
             # Image-only services (postgres, nginx, certbot): `up` alone keeps a stale copy of the tag (security audit)
             docker compose -f docker-compose.prod.yml -f docker-compose.test.yml pull --ignore-buildable --quiet
 
-            echo "--- Postgres 16 -> 18 migration (no-op once done)"
-            bash scripts/migrate-postgres.sh
+            echo "--- Postgres 18 -> 19 upgrade of the db volume (no-op once done; aborts the deploy on failure)"
+            # Edge nginx also serves the co-hosted sites (edge-sites): never stop it.
+            PGUP_KEEP_RUNNING="marketplace_nginx" bash scripts/pg-major-upgrade.sh marketplace_pg18_data
 
             echo "--- Restarting services"
             docker compose -f docker-compose.prod.yml -f docker-compose.test.yml up -d --remove-orphans
@@ -213,25 +216,27 @@ jobs:
 
       - name: Decode secrets
         run: |
-          echo "POSTGRES_DB=$(echo "$POSTGRES_DB" | base64 -d)"                       >> $GITHUB_ENV
-          echo "POSTGRES_USER=$(echo "$POSTGRES_USER" | base64 -d)"                   >> $GITHUB_ENV
-          echo "POSTGRES_PASSWORD=$(echo "$POSTGRES_PASSWORD" | base64 -d)"           >> $GITHUB_ENV
-          echo "SECRET_KEY=$(echo "$SECRET_KEY" | base64 -d)"                         >> $GITHUB_ENV
-          echo "JWT_SECRET_KEY=$(echo "$JWT_SECRET_KEY" | base64 -d)"                 >> $GITHUB_ENV
-          echo "DOMAIN=$(echo "$DOMAIN" | base64 -d)"                                 >> $GITHUB_ENV
-          echo "LETSENCRYPT_EMAIL=$(echo "$LETSENCRYPT_EMAIL" | base64 -d)"           >> $GITHUB_ENV
-          echo "SMTP_HOST=$(echo "$SMTP_HOST" | base64 -d)"                           >> $GITHUB_ENV
-          echo "SMTP_PORT=$(echo "$SMTP_PORT" | base64 -d)"                           >> $GITHUB_ENV
-          echo "SMTP_USER=$(echo "$SMTP_USER" | base64 -d)"                           >> $GITHUB_ENV
-          echo "SMTP_PASSWORD=$(echo "$SMTP_PASSWORD" | base64 -d)"                   >> $GITHUB_ENV
-          echo "EMAIL_FROM=$(echo "$EMAIL_FROM" | base64 -d)"                                     >> $GITHUB_ENV
-          echo "FRIENDLY_CAPTCHA_SECRET=$(echo "$FRIENDLY_CAPTCHA_SECRET" | base64 -d)"           >> $GITHUB_ENV
-          echo "OBJECTSTORE_ACCESS_KEY=$(echo "$OBJECTSTORE_ACCESS_KEY" | base64 -d)" >> $GITHUB_ENV
-          echo "OBJECTSTORE_SECRET_KEY=$(echo "$OBJECTSTORE_SECRET_KEY" | base64 -d)" >> $GITHUB_ENV
-          echo "OBJECTSTORE_BUCKET=$(echo "$OBJECTSTORE_BUCKET" | base64 -d)"         >> $GITHUB_ENV
-          echo "BACKUP_ACCESS_KEY=$(echo "$BACKUP_ACCESS_KEY" | base64 -d)"           >> $GITHUB_ENV
-          echo "BACKUP_SECRET_KEY=$(echo "$BACKUP_SECRET_KEY" | base64 -d)"           >> $GITHUB_ENV
-          echo "BACKUP_BUCKET=$(echo "$BACKUP_BUCKET" | base64 -d)"                   >> $GITHUB_ENV
+          {
+            echo "POSTGRES_DB=$(echo "$POSTGRES_DB" | base64 -d)"
+            echo "POSTGRES_USER=$(echo "$POSTGRES_USER" | base64 -d)"
+            echo "POSTGRES_PASSWORD=$(echo "$POSTGRES_PASSWORD" | base64 -d)"
+            echo "SECRET_KEY=$(echo "$SECRET_KEY" | base64 -d)"
+            echo "JWT_SECRET_KEY=$(echo "$JWT_SECRET_KEY" | base64 -d)"
+            echo "DOMAIN=$(echo "$DOMAIN" | base64 -d)"
+            echo "LETSENCRYPT_EMAIL=$(echo "$LETSENCRYPT_EMAIL" | base64 -d)"
+            echo "SMTP_HOST=$(echo "$SMTP_HOST" | base64 -d)"
+            echo "SMTP_PORT=$(echo "$SMTP_PORT" | base64 -d)"
+            echo "SMTP_USER=$(echo "$SMTP_USER" | base64 -d)"
+            echo "SMTP_PASSWORD=$(echo "$SMTP_PASSWORD" | base64 -d)"
+            echo "EMAIL_FROM=$(echo "$EMAIL_FROM" | base64 -d)"
+            echo "FRIENDLY_CAPTCHA_SECRET=$(echo "$FRIENDLY_CAPTCHA_SECRET" | base64 -d)"
+            echo "OBJECTSTORE_ACCESS_KEY=$(echo "$OBJECTSTORE_ACCESS_KEY" | base64 -d)"
+            echo "OBJECTSTORE_SECRET_KEY=$(echo "$OBJECTSTORE_SECRET_KEY" | base64 -d)"
+            echo "OBJECTSTORE_BUCKET=$(echo "$OBJECTSTORE_BUCKET" | base64 -d)"
+            echo "BACKUP_ACCESS_KEY=$(echo "$BACKUP_ACCESS_KEY" | base64 -d)"
+            echo "BACKUP_SECRET_KEY=$(echo "$BACKUP_SECRET_KEY" | base64 -d)"
+            echo "BACKUP_BUCKET=$(echo "$BACKUP_BUCKET" | base64 -d)"
+          } >> "$GITHUB_ENV"
 
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.2.5
@@ -317,8 +322,9 @@ jobs:
                 --agree-tos --non-interactive
             fi
 
-            echo "--- Postgres 16 -> 18 migration (no-op once done)"
-            bash scripts/migrate-postgres.sh
+            echo "--- Postgres 18 -> 19 upgrade of the db volume (no-op once done; aborts the deploy on failure)"
+            # Edge nginx also serves the co-hosted sites (edge-sites): never stop it.
+            PGUP_KEEP_RUNNING="marketplace_nginx" bash scripts/pg-major-upgrade.sh marketplace_pg18_data
 
             echo "--- Co-hosted sites: edge network + server-block dir"
             # Must exist before nginx starts: a missing bind-mount source would

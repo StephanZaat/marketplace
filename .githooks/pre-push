@@ -11,7 +11,7 @@ docker compose exec -T frontend ./node_modules/.bin/tsc --noEmit
 echo "=== Pre-push: Frontend tests ==="
 docker compose exec -T frontend ./node_modules/.bin/vitest run
 
-echo "=== Pre-push: Backend tests (Postgres 18) ==="
+echo "=== Pre-push: Backend tests (Postgres 19) ==="
 docker compose --profile test run --rm -T test
 
 echo "=== All checks passed ==="

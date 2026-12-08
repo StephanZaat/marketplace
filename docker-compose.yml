@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     container_name: marketplace_db
     restart: unless-stopped
     environment:
@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-marketplace_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
     volumes:
-      # PG18 images keep data under /var/lib/postgresql/<major>; mounting the
+      # Postgres 18+ images keep data under /var/lib/postgresql/<major>; mounting the
       # old .../data path silently writes to an anonymous volume instead.
       - pg18_data:/var/lib/postgresql
     healthcheck:
@@ -82,7 +82,7 @@ services:
 
   # Throwaway Postgres for the test suite (tmpfs: nothing persists).
   marketplace-test-db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     container_name: marketplace_test_db
     profiles: ["test"]
     environment:

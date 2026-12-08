@@ -33,7 +33,7 @@ jobs:
       - name: Build certbot image
         run: docker build -f nginx/certbot-dns.Dockerfile -t marketplace-certbot nginx
 
-      # Same compose service as the pre-push hook (postgres:18 on tmpfs). No
+      # Same compose service as the pre-push hook (postgres:19 on tmpfs). No
       # secrets: the empty .env only satisfies the backend service's env_file.
       - name: Backend tests
         run: |

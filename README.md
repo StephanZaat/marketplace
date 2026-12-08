@@ -23,6 +23,8 @@ Open [http://localhost](http://localhost).
 
 The first admin account is created from `ADMIN_USERNAME` / `ADMIN_PASSWORD` in `.env`. Admin panel is at `/admin`.
 
+Existing dev database on Postgres 18 (volume `marketplace_pg18_data`): run `bash scripts/pg-major-upgrade.sh marketplace_pg18_data` from the repo root (reads `POSTGRES_*` from `.env`) before the first `docker compose up` on Postgres 19; the deploy runs the same script on test and prod.
+
 ## Features
 
 - **Listings** — create, edit, delete with up to 10 photos, category attributes, condition, negotiability
