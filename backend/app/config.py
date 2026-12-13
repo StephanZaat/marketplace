@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     email_from: str = "noreply@marketplace.aw"
-    support_email: str = "support@marketplace.aw"
+    support_email: str = "info@marketplace.aw"
     # Where admin notifications go (sign-ups, new listings, reviews).
     # Unset: support_email. Empty string: notifications off.
     admin_notify_email: str | None = None

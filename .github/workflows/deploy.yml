@@ -111,6 +111,7 @@ jobs:
               "SMTP_USER=${SMTP_USER}" \
               "SMTP_PASSWORD=${SMTP_PASSWORD}" \
               "EMAIL_FROM=${EMAIL_FROM}" \
+              "ADMIN_NOTIFY_EMAIL=" \
               "OBJECTSTORE_ENDPOINT=https://s3.nl-ams.scw.cloud" \
               "OBJECTSTORE_REGION=nl-ams" \
               "OBJECTSTORE_ACCESS_KEY=${OBJECTSTORE_ACCESS_KEY}" \
