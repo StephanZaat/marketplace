@@ -322,7 +322,7 @@ export default function CreateListing() {
   const hideConditionAndPrice = ["jobs", "services"].includes(selectedParent?.slug ?? "");
   const descriptionField = register("description", {
     validate: (v) => (v ?? "").trim() !== "" || t.descriptionRequired,
-    maxLength: { value: 500, message: t.descriptionMaxLength },
+    maxLength: { value: 1000, message: t.descriptionMaxLength },
     onChange: (e) => { setDescLen(e.target.value.length); autoResize(); },
   });
 
@@ -631,8 +631,8 @@ export default function CreateListing() {
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="block text-sm font-medium text-gray-700">{t.fieldDescription} *</label>
-            <span className={`text-xs ${descLen > 450 ? "text-red-500" : "text-gray-400"}`}>
-              {descLen}/500
+            <span className={`text-xs ${descLen > 900 ? "text-red-500" : "text-gray-400"}`}>
+              {descLen}/1000
             </span>
           </div>
           <textarea

@@ -748,7 +748,7 @@ async def send_admin_new_listing(user, listing, category_name: str) -> None:
         seller=user.full_name or user.email,
         email=user.email,
         country=listing.created_country or "unknown",
-        description=listing.description[:500],
+        description=listing.description[:1000],
         listing_url=f"{settings.site_url}/listings/{listing.public_id}",
         admin_url=f"{settings.site_url}/admin/listings/{listing.public_id}",
     )
