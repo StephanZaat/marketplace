@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     # Auth
     jwt_secret_key: str = "change_jwt_secret_in_production"
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 60 * 24 * 7  # 1 week
+    jwt_expire_minutes: int = 60 * 24 * 30  # 30 days unused; renewed while in use
 
     # Database
     database_url: str = "postgresql://marketplace_user:changeme@localhost:5432/marketplace"

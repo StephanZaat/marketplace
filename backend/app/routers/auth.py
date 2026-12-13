@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from threading import Lock
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer
 import jwt
 from jwt import PyJWTError as JWTError
@@ -21,6 +21,7 @@ from app.limiter import limiter
 from app.models.user import User
 from app.schemas.user import OtpSendRequest, OtpSendResponse, OtpVerifyRequest, UserMe, Token
 from app.storage import resolve_image_url
+from app.token_refresh import needs_refresh, set_refreshed_token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 settings = get_settings()
@@ -97,7 +98,7 @@ def create_access_token(user_id: int) -> str:
     )
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+def get_current_user(response: Response, token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     credentials_exc = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -111,6 +112,8 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
     if not user:
         raise credentials_exc
+    if needs_refresh(payload, settings.jwt_expire_minutes):
+        set_refreshed_token(response, create_access_token(user.id))
     return user
 
 

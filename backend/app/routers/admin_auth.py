@@ -7,7 +7,7 @@ from typing import Annotated
 
 import bcrypt
 import pyotp
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 import jwt
 from jwt import PyJWTError as JWTError
@@ -18,6 +18,7 @@ from app.database import get_db
 from app.limiter import limiter
 from app.models.admin import Admin
 from app.schemas.admin import AdminOut, AdminToken, TotpSetupOut, TotpVerifyIn
+from app.token_refresh import needs_refresh, set_refreshed_token
 
 router = APIRouter(prefix="/admin/auth", tags=["admin-auth"])
 settings = get_settings()
@@ -25,7 +26,7 @@ settings = get_settings()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/admin/auth/token")
 
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 8   # 8 hours
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7   # 7 days unused; renewed while in use
 PREAUTH_TOKEN_EXPIRE_MINUTES = 5       # 5-minute window for TOTP step
 
 
@@ -45,6 +46,7 @@ def create_access_token(data: dict, expire_minutes: int = ACCESS_TOKEN_EXPIRE_MI
 
 def get_current_admin(
     token: Annotated[str, Depends(oauth2_scheme)],
+    response: Response,
     db: Session = Depends(get_db),
 ) -> Admin:
     credentials_exc = HTTPException(
@@ -64,6 +66,8 @@ def get_current_admin(
     admin = db.query(Admin).filter(Admin.username == username).first()
     if admin is None:
         raise credentials_exc
+    if needs_refresh(payload, ACCESS_TOKEN_EXPIRE_MINUTES):
+        set_refreshed_token(response, create_access_token({"sub": admin.username}))
     return admin
 
 

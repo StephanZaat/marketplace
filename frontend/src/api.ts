@@ -14,7 +14,12 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    // Sliding session: the backend sends a renewed token while the old one is in use
+    const renewed = res.headers["x-refreshed-token"];
+    if (renewed && localStorage.getItem("token")) localStorage.setItem("token", renewed);
+    return res;
+  },
   (err) => {
     const status = err.response?.status;
     const url: string = err.config?.url ?? "";
