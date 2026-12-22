@@ -73,6 +73,7 @@ jobs:
         env:
           GH_REPOSITORY: ${{ github.repository }}
         with:
+          command_timeout: 30m  # waits for /tmp/docker-build.lock while another deploy builds
           host: ${{ secrets.VM_IP }}
           username: deploy
           key: ${{ secrets.SSH_PRIVATE_KEY }}
@@ -135,7 +136,7 @@ jobs:
 
             echo "--- Rebuilding images"
             COMPOSE_DOCKER_CLI_BUILD=1 DOCKER_BUILDKIT=1 \
-            docker compose -f docker-compose.prod.yml -f docker-compose.test.yml build --pull \
+            flock -w 1800 /tmp/docker-build.lock docker compose -f docker-compose.prod.yml -f docker-compose.test.yml build --pull \
               --build-arg VITE_FRIENDLY_CAPTCHA_SITEKEY=FCMRARFRUTA89JI8 \
               --build-arg VITE_IMAGE_ORIGIN="https://${OBJECTSTORE_BUCKET}.s3.nl-ams.scw.cloud" \
               --build-arg GEOIP_MONTH="$(date -u +%Y-%m)"
@@ -244,6 +245,7 @@ jobs:
         env:
           GH_REPOSITORY: ${{ github.repository }}
         with:
+          command_timeout: 30m  # waits for /tmp/docker-build.lock while another deploy builds
           host: ${{ secrets.VM_IP_PROD }}
           username: deploy
           key: ${{ secrets.SSH_PRIVATE_KEY_PROD }}
@@ -301,7 +303,7 @@ jobs:
 
             echo "--- Rebuilding images"
             COMPOSE_DOCKER_CLI_BUILD=1 DOCKER_BUILDKIT=1 \
-            docker compose -f docker-compose.prod.yml build --pull \
+            flock -w 1800 /tmp/docker-build.lock docker compose -f docker-compose.prod.yml build --pull \
               --build-arg VITE_FRIENDLY_CAPTCHA_SITEKEY=FCMRARFRUTA89JI8 \
               --build-arg VITE_IMAGE_ORIGIN="https://${OBJECTSTORE_BUCKET}.s3.nl-ams.scw.cloud" \
               --build-arg GEOIP_MONTH="$(date -u +%Y-%m)"
