@@ -242,13 +242,13 @@ export default function Listings() {
   const seoTitle = q
     ? `"${q}" for sale in Aruba`
     : catLabel
-      ? `${catLabel} for Sale in Aruba — Buy & Sell on Marketplace.aw`
-      : "Buy & Sell in Aruba — Marketplace.aw";
+      ? `${catLabel} for Sale in Aruba — Second Hand & New`
+      : "All Listings — Second Hand & New in Aruba";
   const seoDesc = q
     ? `Search results for "${q}" on Marketplace.aw. Find great deals in Aruba.`
     : catLabel
       ? `Browse ${catLabel} for sale in Aruba. New and second-hand — no fees, local deals on Marketplace.aw.`
-      : "Browse all listings for sale in Aruba. No fees, just great local deals on Marketplace.aw.";
+      : "Browse everything for sale in Aruba: second-hand and new, from local sellers. No fees.";
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5" onClick={() => openFilter && setOpenFilter(null)}>

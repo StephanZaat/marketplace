@@ -12,9 +12,9 @@ interface SEOProps {
 const SITE_ORIGIN = "https://marketplace.aw";
 
 const defaults = {
-  title: "Marketplace.aw — Buy & Sell Locally in Aruba",
+  title: "Marketplace.aw — Second Hand & New in Aruba | Buy and Sell Locally",
   description:
-    "The local marketplace for Aruba. Buy and sell products, services, and more.",
+    "Aruba's local marketplace for second-hand and new items: cars, furniture, electronics, boats and more. Free to post, deal directly with sellers on the island.",
   image: "/og-image.jpg",
 };
 
@@ -41,9 +41,6 @@ export default function SEO({ title, description, image, url, canonical, jsonLd 
       <meta name="twitter:title" content={t} />
       <meta name="twitter:description" content={d} />
       <meta name="twitter:image" content={img} />
-      <link rel="alternate" hrefLang="en" href={canonicalUrl} />
-      <link rel="alternate" hrefLang="es" href={canonicalUrl} />
-      <link rel="alternate" hrefLang="x-default" href={canonicalUrl} />
       {jsonLd && (
         <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
       )}
