@@ -3,5 +3,10 @@ Allow: /
 Disallow: /admin
 Disallow: /settings
 Disallow: /api/
+# Public data the pages load while Google renders them; without it a listing renders as "not found"
+Allow: /api/listings
+Allow: /api/categories
+Allow: /api/users/
+Allow: /api/ratings/user/
 
 Sitemap: https://marketplace.aw/sitemap.xml
