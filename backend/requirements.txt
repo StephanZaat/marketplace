@@ -27,8 +27,3 @@ Pillow==13.0.0
 
 # Object storage (S3-compatible)
 boto3==1.45.3
-
-# Testing
-pytest==9.2.0
-pytest-asyncio==1.5.0
-httpx==0.29.0

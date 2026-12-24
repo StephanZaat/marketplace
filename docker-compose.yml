@@ -63,6 +63,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        REQUIREMENTS: requirements-dev.txt
     container_name: marketplace_test
     profiles: ["test"]
     working_dir: /app
