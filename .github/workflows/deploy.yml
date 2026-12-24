@@ -123,6 +123,7 @@ jobs:
               "BACKUP_BUCKET=${BACKUP_BUCKET}" \
               "BACKUP_ENDPOINT=https://s3.nl-ams.scw.cloud" \
               "BACKUP_REGION=nl-ams" \
+              "BACKUP_AGE_RECIPIENT=age150cgpy3g64rfenqu46mnye6tmulc2dy5eq0amq9cxuw5zwz9yuesvuw80z" \
               "FRIENDLY_CAPTCHA_SITEKEY=FCMRARFRUTA89JI8" \
               "FRIENDLY_CAPTCHA_SECRET=${FRIENDLY_CAPTCHA_SECRET}" \
               > .env
@@ -149,6 +150,9 @@ jobs:
 
             echo "--- Restarting services"
             docker compose -f docker-compose.prod.yml -f docker-compose.test.yml up -d --remove-orphans
+
+            echo "--- Ensuring age (backups are encrypted to the owner's offline key)"
+            command -v age >/dev/null 2>&1 || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age
 
             echo "--- Installing backup cron (daily at 03:10 UTC)"
             if ! command -v crontab >/dev/null 2>&1; then
@@ -296,6 +300,7 @@ jobs:
               "BACKUP_BUCKET=${BACKUP_BUCKET}" \
               "BACKUP_ENDPOINT=https://s3.nl-ams.scw.cloud" \
               "BACKUP_REGION=nl-ams" \
+              "BACKUP_AGE_RECIPIENT=age150cgpy3g64rfenqu46mnye6tmulc2dy5eq0amq9cxuw5zwz9yuesvuw80z" \
               "FRIENDLY_CAPTCHA_SITEKEY=FCMRARFRUTA89JI8" \
               "FRIENDLY_CAPTCHA_SECRET=${FRIENDLY_CAPTCHA_SECRET}" \
               > .env
@@ -343,6 +348,9 @@ jobs:
               echo "--- nginx/prod.conf changed: recreating nginx"
               docker compose -f docker-compose.prod.yml up -d --force-recreate --no-deps nginx
             fi
+
+            echo "--- Ensuring age (backups are encrypted to the owner's offline key)"
+            command -v age >/dev/null 2>&1 || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq age
 
             echo "--- Installing backup cron (daily at 03:10 UTC)"
             if ! command -v crontab >/dev/null 2>&1; then
