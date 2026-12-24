@@ -250,12 +250,13 @@ def get_listing(
     category = db.query(Category).filter(Category.id == listing.category_id).first()
     parent_cat = db.query(Category).filter(Category.id == category.parent_id).first() if category and category.parent_id else None
 
-    # Build seller contact info -- only expose email/phone if seller opted in
+    # Build seller contact info -- only expose email/phone/whatsapp if seller opted in
     methods = {m.strip() for m in (seller.contact_method or "").split(",") if m.strip()} if seller else set()
     seller_data = {c.key: getattr(seller, c.key) for c in seller.__table__.columns} if seller else {}
     seller_data["id"] = seller_data.pop("public_id", "")
     seller_data["email"] = seller.email if "email" in methods else None
     seller_data["phone"] = seller.phone if "phone" in methods else None
+    seller_data["whatsapp"] = seller.whatsapp if "whatsapp" in methods else None
 
     # Compute seller avg rating
     if seller:

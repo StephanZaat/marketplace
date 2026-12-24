@@ -75,6 +75,18 @@ class TestGetListing:
         assert "seller" in data
         assert "category" in data
 
+    @pytest.mark.parametrize("shown, phone, whatsapp", [
+        (None, None, None),
+        ("phone", "+2975600001", None),
+        ("whatsapp", None, "+2975600002"),
+        ("phone,whatsapp", "+2975600001", "+2975600002"),
+    ])
+    def test_seller_numbers_only_when_made_public(self, client, db, user, created_listing, shown, phone, whatsapp):
+        user.phone, user.whatsapp, user.contact_method = "+2975600001", "+2975600002", shown
+        db.commit()
+        seller = client.get(f"/api/listings/{created_listing['id']}").json()["seller"]
+        assert (seller["phone"], seller["whatsapp"]) == (phone, whatsapp)
+
     def test_get_nonexistent_listing_returns_404(self, client):
         resp = client.get("/api/listings/zzzzzzzzzz")
         assert resp.status_code == 404
