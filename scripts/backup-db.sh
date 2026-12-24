@@ -25,7 +25,10 @@ BACKUP_REGION="${BACKUP_REGION:-nl-ams}"
 
 TIMESTAMP="$(date -u +%Y-%m-%dT%H-%M-%SZ)"
 FILENAME="backup-${TIMESTAMP}.sql.gz"
-TMP_FILE="/tmp/${FILENAME}"
+# The dump holds personal data: readable by us only, and never left behind.
+umask 077
+TMP_FILE="$(mktemp --suffix=.sql.gz)"
+trap 'rm -f "${TMP_FILE}"' EXIT
 
 # ── Dump ─────────────────────────────────────────────────────────────────────
 echo "[backup] dumping database ${POSTGRES_DB}…"
@@ -47,5 +50,4 @@ docker run --rm \
     s3 cp "/data/${FILENAME}" "s3://${BACKUP_BUCKET}/${FILENAME}" \
     --no-progress
 
-rm -f "${TMP_FILE}"
 echo "[backup] upload complete. Bucket lifecycle rule expires backups after 30 days."
