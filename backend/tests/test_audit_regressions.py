@@ -46,6 +46,11 @@ class TestPrivateDetails:
         seller = auth_client2.post(f"/api/messages/start/{ad['id']}", json={"body": "hi"}).json()["seller"]
         assert (seller["phone"], seller["whatsapp"]) == (None, "+2975600002")
 
+    def test_nobody_sees_an_email_address(self, client, db, user, ad):
+        user.contact_method = "email,phone"
+        db.commit()
+        assert user.email not in client.get(f"/api/listings/{ad['id']}").text
+
     def test_nameless_sender_is_not_shown_by_email(self, auth_client2, user2, ad, monkeypatch):
         sent = {}
 

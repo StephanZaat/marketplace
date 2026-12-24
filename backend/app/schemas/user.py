@@ -56,13 +56,6 @@ class UserPublic(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class UserContact(UserPublic):
-    """UserPublic extended with contact details for listing detail pages.
-    Only fields the seller has explicitly enabled as contact methods are populated."""
-    email: Optional[str] = None
-    phone: Optional[str] = None
-
-
 class UserMe(UserPublic):
     email: str
     phone: Optional[str] = None

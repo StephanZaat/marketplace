@@ -16,7 +16,7 @@ from app.resolve import obj_to_dict
 from app.storage import resolve_image_url, resolve_listing_images
 
 _PROFILE_FIELDS = ("full_name", "bio", "location", "contact_method", "languages", "preferred_language", "created_at")
-_CONTACT_FIELDS = ("email", "phone", "whatsapp")
+_CONTACT_FIELDS = ("phone", "whatsapp")
 
 
 def seller_ratings(db: Session, user_ids: Iterable[int]) -> dict[int, tuple[float, int]]:

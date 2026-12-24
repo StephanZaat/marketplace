@@ -85,7 +85,7 @@ export default function FilterBar({ filters, attrFields }: { filters: ListingFil
         })}
       </div>
 
-      <div className="w-px h-6 bg-gray-200 shrink-0" />
+      <div className="hidden sm:block w-px h-6 bg-gray-200 shrink-0" />
 
       <button
         type="button"

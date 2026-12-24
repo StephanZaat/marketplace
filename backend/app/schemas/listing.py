@@ -5,7 +5,7 @@ from typing import Annotated, Any, Dict, List, Optional
 from pydantic import AfterValidator, BaseModel, Field
 
 from app.models.listing import ListingCondition, ListingStatus
-from app.schemas.user import UserContact
+from app.schemas.user import UserPublic
 from app.schemas.category import CategoryOut
 
 
@@ -87,6 +87,6 @@ class ListingOut(BaseModel):
 
 
 class ListingDetail(ListingOut):
-    seller: UserContact
+    seller: UserPublic
     category: CategoryOut
     favorite_count: int = 0
