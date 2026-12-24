@@ -1,3 +1,5 @@
+import { SERVER_ERRORS_ES } from "../i18n/serverErrors";
+
 /** The HTTP status of a failed request; undefined when there was no answer at all. */
 export function apiStatus(err: unknown): number | undefined {
   return (err as { response?: { status?: number } })?.response?.status;
@@ -10,6 +12,8 @@ export function apiStatus(err: unknown): number | undefined {
  */
 export function apiErrorMessage(err: unknown, fallback: string): string {
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  // The API speaks English. LanguageContext keeps the page's language on <html>.
+  if (document.documentElement.lang === "es") return SERVER_ERRORS_ES[String(detail)] ?? fallback;
   if (typeof detail === "string" && detail.trim()) return detail;
   if (Array.isArray(detail) && detail.length) {
     const first = detail[0] as { msg?: unknown; loc?: unknown[] };
