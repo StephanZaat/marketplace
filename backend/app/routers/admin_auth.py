@@ -2,6 +2,8 @@
 Admin authentication: username/password + optional TOTP 2FA.
 Completely separate from regular user auth (separate admins table, separate JWT tokens).
 """
+import hmac
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -11,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 import jwt
 from jwt import PyJWTError as JWTError
+from sqlalchemy import or_, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -96,6 +99,22 @@ def get_preauth_admin(
     return admin
 
 
+def _use_totp_code(db: Session, admin: Admin, code: str) -> None:
+    """Accepts a code of 30 seconds around now, once: it must be newer than the last one used."""
+    totp = pyotp.TOTP(admin.totp_secret)
+    current = int(time.time()) // totp.interval
+    step = next((s for s in (current - 1, current, current + 1) if hmac.compare_digest(totp.generate_otp(s).encode(), code.encode())), None)
+    # One UPDATE, so two requests with the same code can't both get in
+    used = step is not None and db.execute(
+        update(Admin)
+        .where(Admin.id == admin.id, or_(Admin.totp_last_step.is_(None), Admin.totp_last_step < step))
+        .values(totp_last_step=step)
+    ).rowcount == 1
+    db.commit()
+    if not used:
+        raise HTTPException(status_code=400, detail="Invalid TOTP code")
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 @router.post("/token", response_model=AdminToken)
@@ -128,13 +147,12 @@ def totp_verify(
     request: Request,
     body: TotpVerifyIn,
     admin: Annotated[Admin, Depends(get_preauth_admin)],
+    db: Session = Depends(get_db),
 ):
     """Step 2: verify TOTP code, return full access token."""
     if not admin.totp_secret:
         raise HTTPException(status_code=400, detail="TOTP not configured")
-    totp = pyotp.TOTP(admin.totp_secret)
-    if not totp.verify(body.code, valid_window=1):
-        raise HTTPException(status_code=400, detail="Invalid TOTP code")
+    _use_totp_code(db, admin, body.code)
     return AdminToken(access_token=create_access_token({"sub": admin.username}))
 
 
@@ -165,9 +183,7 @@ def totp_enable(
 ):
     if not admin.totp_secret:
         raise HTTPException(status_code=400, detail="Call /totp/setup first")
-    totp = pyotp.TOTP(admin.totp_secret)
-    if not totp.verify(body.code, valid_window=1):
-        raise HTTPException(status_code=400, detail="Invalid TOTP code")
+    _use_totp_code(db, admin, body.code)
     admin.totp_enabled = True
     db.commit()
     return {"detail": "2FA enabled"}
@@ -183,11 +199,10 @@ def totp_disable(
 ):
     if not admin.totp_secret or not admin.totp_enabled:
         raise HTTPException(status_code=400, detail="2FA is not enabled")
-    totp = pyotp.TOTP(admin.totp_secret)
-    if not totp.verify(body.code, valid_window=1):
-        raise HTTPException(status_code=400, detail="Invalid TOTP code")
+    _use_totp_code(db, admin, body.code)
     admin.totp_secret = None
     admin.totp_enabled = False
+    admin.totp_last_step = None
     db.commit()
     return {"detail": "2FA disabled"}
 

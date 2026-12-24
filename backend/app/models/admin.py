@@ -10,3 +10,5 @@ class Admin(Base):
     hashed_password = Column(String, nullable=False)
     totp_secret = Column(String, nullable=True)
     totp_enabled = Column(Boolean, default=False, nullable=False, server_default="false")
+    # Time step of the last code that was used: a code works only once
+    totp_last_step = Column(Integer, nullable=True)

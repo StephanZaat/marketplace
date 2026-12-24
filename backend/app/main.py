@@ -122,6 +122,11 @@ def migrate_db():
             conn.execute(text("ALTER TABLE listings ADD COLUMN created_country VARCHAR(2)"))
             conn.commit()
         logger.info("Migrated: added listings.created_country")
+    if "totp_last_step" not in [c["name"] for c in insp.get_columns("admins")]:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE admins ADD COLUMN totp_last_step INTEGER"))
+            conn.commit()
+        logger.info("Migrated: added admins.totp_last_step")
 
     # Drop legacy password columns in a single transaction
     user_cols = [c["name"] for c in insp.get_columns("users")]
