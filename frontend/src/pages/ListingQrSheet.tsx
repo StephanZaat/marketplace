@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { ChevronLeft, Printer } from "lucide-react";
 import QRCode from "qrcode";
-import api, { ListingDetail } from "../api";
 import FofotiLogo from "../components/FofotiLogo";
+import LoadError from "../components/LoadError";
 import SEO from "../components/SEO";
+import AdNotFound from "../components/listing/AdNotFound";
 import { useCurrency } from "../contexts/CurrencyContext";
 import { useLang } from "../contexts/LanguageContext";
+import { useListing } from "../hooks/useListing";
 
 // The sheet is 210 x 277 mm: A4 width, and just short enough for Letter, so it
 // prints on one page of either. Everything on it is sized in cqw (1% of the
@@ -21,28 +23,23 @@ const PRINT_CSS = `
 
 /** Printable page with a large QR code to an ad, e.g. for a car window. */
 export default function ListingQrSheet() {
-  const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  const { id = "" } = useParams<{ id: string }>();
   const { t } = useLang();
   const { formatPrice } = useCurrency();
-  const [listing, setListing] = useState<ListingDetail | null>(null);
+  const { state, retry } = useListing(id, false);
   const [qrSrc, setQrSrc] = useState<string | null>(null);
 
   useEffect(() => {
     const url = `${window.location.origin}/listings/${id}`;
-    Promise.all([
-      api.get<ListingDetail>(`/listings/${id}?no_track=true`),
-      QRCode.toString(url, { type: "svg", margin: 2, errorCorrectionLevel: "M" }),
-    ])
-      .then(([res, svg]) => {
-        setListing(res.data);
-        setQrSrc(`data:image/svg+xml,${encodeURIComponent(svg)}`);
-      })
-      .catch(() => navigate("/listings", { replace: true }));
-  }, [id, navigate]);
+    QRCode.toString(url, { type: "svg", margin: 2, errorCorrectionLevel: "M" })
+      .then((svg) => setQrSrc(`data:image/svg+xml,${encodeURIComponent(svg)}`));
+  }, [id]);
 
-  if (!listing || !qrSrc) return null;
+  if (state.status === "missing") return <AdNotFound />;
+  if (state.status === "failed") return <LoadError onRetry={retry} className="py-20" />;
+  if (state.status === "loading" || !qrSrc) return <p className="py-20 text-center text-gray-400">{t.loading}</p>;
 
+  const { listing } = state;
   const price = parseFloat(listing.price);
 
   return (

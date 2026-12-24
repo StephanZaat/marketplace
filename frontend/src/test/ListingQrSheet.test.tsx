@@ -7,6 +7,7 @@ import api from "../api";
 import { CurrencyProvider } from "../contexts/CurrencyContext";
 import { LanguageProvider } from "../contexts/LanguageContext";
 import ListingQrSheet from "../pages/ListingQrSheet";
+import { apiError } from "./helpers";
 
 vi.mock("../components/SEO", () => ({ default: () => null }));
 
@@ -77,9 +78,16 @@ describe("ListingQrSheet", () => {
     vi.unstubAllGlobals();
   });
 
-  it("goes to the listings page when the ad does not exist", async () => {
-    vi.mocked(api.get).mockRejectedValue(new Error("404"));
+  it("says so when the ad does not exist", async () => {
+    vi.mocked(api.get).mockRejectedValue(apiError(404));
     renderSheet();
-    expect(await screen.findByText("all listings")).toBeInTheDocument();
+    expect(await screen.findByText("This ad no longer exists")).toBeInTheDocument();
+  });
+
+  it("offers to try again when loading failed", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(apiError(502));
+    renderSheet();
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Toyota Yaris 2015")).toBeInTheDocument();
   });
 });
