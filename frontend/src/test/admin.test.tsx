@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import adminApi from "../adminApi";
 import AdminListings from "../pages/admin/AdminListings";
 import AdminMessages from "../pages/admin/AdminMessages";
+import PurgeDialog, { PurgeResult } from "../pages/admin/PurgeDialog";
 import AdminUsers from "../pages/admin/AdminUsers";
 import { apiError, renderAt } from "./helpers";
 
@@ -28,6 +29,20 @@ describe("admin", () => {
     fireEvent.change(screen.getByPlaceholderText("Search name or email…"), { target: { value: "ann" } });
     await act(async () => {});
     expect(screen.queryByRole("button", { name: /Purge all/ })).toBeNull();
+  });
+
+  it("can't be closed while a purge runs, and ends with what was deleted", async () => {
+    let finish!: (r: PurgeResult) => void;
+    const onClose = vi.fn();
+    await show("/", <PurgeDialog title="Purge Ann?" description="All of it" onClose={onClose} onRun={() => new Promise((r) => { finish = r; })} />);
+    const dialog = screen.getByRole("dialog", { name: "Purge Ann?" });
+    fireEvent.click(screen.getByRole("button", { name: "Purge permanently" }));
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => finish({ listings: 3, conversations: 0, images: 7 }));
+    expect(screen.getByText("7")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(onClose).toHaveBeenCalledWith(true);
   });
 
   it("shows an expired ad as expired", async () => {
