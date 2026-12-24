@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ExternalLink, ShieldCheck, Star, Trash2, UserX, UserCheck, Flag } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";

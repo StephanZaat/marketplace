@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { ChevronRight, ChevronDown, Search, X } from "lucide-react";
 import { CategoryTree as ICategoryTree, catName } from "../api";
 import { useLang } from "../contexts/LanguageContext";

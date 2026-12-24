@@ -157,7 +157,6 @@ const es: Translations = {
   freeItemsOnly: "Solo artículos gratis",
   anyLocation: "Cualquier ubicación",
   anyCondition: "Cualquier estado",
-  priceRange: "Rango de precio (AWG)",
   clearFilters: "Limpiar filtros",
   items: "{n} artículo",
   itemsPlural: "{n} artículos",
@@ -229,7 +228,6 @@ const es: Translations = {
   viewCountPlural: "{n} vistas",
   favoriteCount: "{n} me gusta",
   favoriteCountPlural: "{n} me gusta",
-  loginToContact: "Inicia sesión para contactar al vendedor",
   adGone: "Este anuncio ya no existe",
   adGoneHint: "Se vendió o se eliminó. Hay más por descubrir.",
   enlargePhoto: "Ampliar foto",
@@ -304,10 +302,7 @@ const es: Translations = {
   noConversations: "Aún no hay conversaciones.",
   noConversationsHint: "Encuentra algo que te guste y envía un mensaje al vendedor.",
   unknownUser: "Desconocido",
-  listingLabel: "Anuncio",
   withSeller: "con",
-  sellerLabel: "Vendedor",
-  buyerLabel: "Comprador",
   typeMessage: "Escribe un mensaje...",
   selectConversation: "Selecciona una conversación",
   backToMessages: "Todos los mensajes",
@@ -414,9 +409,7 @@ const es: Translations = {
   ratingSaved: "¡Calificación enviada!",
   ratingFailed: "No se pudo enviar la calificación",
   starsOf5: "{n} de 5",
-  ratingsReceived: "valoraciones",
   sellerRatings: "Valoraciones como vendedor",
-  buyerRating: "Valoración como comprador",
 };
 
 export default es;

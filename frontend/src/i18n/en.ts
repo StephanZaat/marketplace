@@ -154,7 +154,6 @@ const en = {
   freeItemsOnly: "Free items only",
   anyLocation: "Any location",
   anyCondition: "Any condition",
-  priceRange: "Price range (AWG)",
   clearFilters: "Clear filters",
   items: "{n} item",
   itemsPlural: "{n} items",
@@ -226,7 +225,6 @@ const en = {
   viewCountPlural: "{n} views",
   favoriteCount: "{n} like",
   favoriteCountPlural: "{n} likes",
-  loginToContact: "Log in to contact the seller",
   adGone: "This ad no longer exists",
   adGoneHint: "It was sold or removed. There is more to find.",
   enlargePhoto: "Enlarge photo",
@@ -301,10 +299,7 @@ const en = {
   noConversations: "No conversations yet.",
   noConversationsHint: "Find something you like and send a message to the seller.",
   unknownUser: "Unknown",
-  listingLabel: "Listing",
   withSeller: "with",
-  sellerLabel: "Seller",
-  buyerLabel: "Buyer",
   typeMessage: "Type a message...",
   selectConversation: "Select a conversation",
   backToMessages: "All messages",
@@ -411,9 +406,7 @@ const en = {
   ratingSaved: "Rating submitted!",
   ratingFailed: "Failed to submit rating",
   starsOf5: "{n} of 5",
-  ratingsReceived: "ratings",
   sellerRatings: "Seller ratings",
-  buyerRating: "Buyer rating",
 };
 
 export type Translations = typeof en;

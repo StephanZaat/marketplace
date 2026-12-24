@@ -57,10 +57,4 @@
   .card {
     @apply bg-white rounded-2xl shadow-sm border border-gray-100;
   }
-  .section-label {
-    @apply text-ocean-600 font-semibold text-sm uppercase tracking-widest mb-1;
-  }
-  .section-title {
-    @apply text-3xl font-extrabold text-gray-900;
-  }
 }

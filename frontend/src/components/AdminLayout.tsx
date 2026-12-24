@@ -1,4 +1,4 @@
-import React, { ReactNode } from "react";
+import { ReactNode } from "react";
 import AdminHeader from "./AdminHeader";
 
 const WIDTHS = { wide: "max-w-7xl", narrow: "max-w-2xl" } as const;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Users, List, Flag, ShoppingBag, ShieldQuestion } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
