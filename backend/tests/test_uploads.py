@@ -6,9 +6,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from PIL import Image
 
-from app import pending_uploads, storage
+from app import pending_uploads, purge, storage
 from app.config import get_settings
-from app.models.listing import Listing
+from app.models.listing import Listing, ListingStatus
 from app.models.upload import Upload
 
 
@@ -188,3 +188,42 @@ def test_purge_removes_pending_uploads(auth_client, admin_client, user, db, monk
     assert resp.status_code == 200
     assert db.query(Upload).count() == 0
     assert key in deleted
+
+
+class TestRemovedAdPhotos:
+    """Photos of an ad that was deleted or taken down go after 90 days; the ad's text stays for the admin."""
+
+    def _ad(self, client, payload, db, status, days):
+        key = _upload(client)
+        ad = db.query(Listing).filter(Listing.public_id == _create(client, payload, [key]).json()["id"]).one()
+        changed = datetime.now(timezone.utc) - timedelta(days=days)
+        db.query(Listing).filter(Listing.id == ad.id).update({Listing.status: status, Listing.updated_at: changed})
+        db.commit()
+        return ad, key
+
+    def _run(self, db, monkeypatch):
+        monkeypatch.setattr(purge, "SessionLocal", lambda: _KeepOpen(db))
+        purge.prune_removed_ad_photos(get_settings())
+        db.expire_all()
+
+    def test_removed_after_90_days(self, auth_client, listing_payload, db, images_dir, monkeypatch):
+        ad, key = self._ad(auth_client, listing_payload, db, ListingStatus.INACTIVE, 91)
+        self._run(db, monkeypatch)
+        assert not (images_dir / key).exists() and not (images_dir / (key[:-4] + "_thumb.jpg")).exists()
+        assert ad.images == [] and ad.title == listing_payload["title"]
+
+    @pytest.mark.parametrize("status,days", [
+        (ListingStatus.INACTIVE, 89), (ListingStatus.ACTIVE, 400), (ListingStatus.SOLD, 400), (ListingStatus.EXPIRED, 400),
+    ])
+    def test_kept_otherwise(self, status, days, auth_client, listing_payload, db, images_dir, monkeypatch):
+        ad, key = self._ad(auth_client, listing_payload, db, status, days)
+        self._run(db, monkeypatch)
+        assert (images_dir / key).exists() and ad.images == [key]
+
+    def test_photo_shared_with_a_live_ad_is_kept(self, auth_client, listing_payload, db, images_dir, monkeypatch):
+        gone, key = self._ad(auth_client, listing_payload, db, ListingStatus.INACTIVE, 91)
+        live, _ = self._ad(auth_client, listing_payload, db, ListingStatus.ACTIVE, 1)
+        live.images = [key]
+        db.commit()
+        self._run(db, monkeypatch)
+        assert (images_dir / key).exists() and gone.images == [] and live.images == [key]

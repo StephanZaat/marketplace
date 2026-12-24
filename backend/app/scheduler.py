@@ -237,6 +237,12 @@ def _prune_uploads() -> None:
     prune_stale_uploads(get_settings())
 
 
+def _prune_removed_ad_photos() -> None:
+    from app.config import get_settings
+    from app.purge import prune_removed_ad_photos
+    prune_removed_ad_photos(get_settings())
+
+
 async def run_scheduler() -> None:
     """Infinite loop that runs listing checks every hour and digest once a day."""
     logger.info("Listing expiry scheduler started (interval=%ds)", _CHECK_INTERVAL)
@@ -264,7 +270,7 @@ async def run_scheduler() -> None:
 
         if leader is not None:
             await _run_checks()
-            for job in (_prune_page_views, _prune_uploads, _prune_login_codes):
+            for job in (_prune_page_views, _prune_uploads, _prune_login_codes, _prune_removed_ad_photos):
                 try:
                     await asyncio.to_thread(job)
                 except Exception:  # one failing clean-up must not stop the scheduler for good

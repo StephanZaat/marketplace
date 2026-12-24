@@ -1,14 +1,16 @@
-"""Permanently remove a user and everything they created."""
+"""Permanently remove a user and everything they created, and photos of ads removed long ago."""
 import logging
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.database import SessionLocal
 from app.models.blocked_email import BlockedEmail
 from app.models.category_alert import CategoryAlert
 from app.models.favorite import Favorite
-from app.models.listing import Listing
+from app.models.listing import Listing, ListingStatus
 from app.models.login_code import LoginCode
 from app.models.message import Conversation, Message
 from app.models.rating import Rating
@@ -17,6 +19,8 @@ from app.models.user import User
 from app.pending_uploads import delete_images, take_user_uploads, unused_images
 
 logger = logging.getLogger(__name__)
+
+_REMOVED_AD_PHOTOS_KEPT = timedelta(days=90)
 
 
 def purge_user(db: Session, user: User, reason: str | None = None, block_email: bool = True) -> dict:
@@ -71,3 +75,30 @@ def purge_user(db: Session, user: User, reason: str | None = None, block_email: 
     delete_images(images, get_settings())
     logger.info("Purged user %d: %s", user_id, counts)
     return counts
+
+
+def prune_removed_ad_photos(settings) -> int:
+    """Photos of ads that were deleted or taken down 90 days ago. The ad itself stays for the admin."""
+    db = SessionLocal()
+    try:
+        cutoff = datetime.now(timezone.utc) - _REMOVED_AD_PHOTOS_KEPT
+        old = db.query(Listing.id, Listing.images).filter(
+            Listing.status == ListingStatus.INACTIVE, Listing.updated_at < cutoff,
+        ).all()
+        images = {listing_id: imgs for listing_id, imgs in old if imgs}
+        if not images:
+            return 0
+        # Status again: an admin may have put the ad back meanwhile.
+        cleared = db.execute(
+            update(Listing)
+            .where(Listing.id.in_(images), Listing.status == ListingStatus.INACTIVE)
+            .values(images=[], updated_at=Listing.updated_at)
+            .returning(Listing.id)
+        ).scalars().all()
+        db.commit()
+        keys = unused_images(db, [img for listing_id in cleared for img in images[listing_id]])
+    finally:
+        db.close()
+    delete_images(keys, settings)
+    logger.info("Removed %d photos of %d ads taken down over 90 days ago", len(keys), len(cleared))
+    return len(keys)

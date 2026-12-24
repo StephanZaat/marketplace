@@ -50,6 +50,7 @@ export const PRIVACY: Record<Lang, PrivacyText> = {
         points: [
           "You can delete your account in your settings. That removes your profile, ads, photos, messages, favourites and ratings straight away.",
           "Backups still contain them for up to 30 days after that.",
+          "Photos of an ad you delete are removed after 90 days.",
           "If an account was blocked for abuse, we keep its email address so it can't sign up again.",
         ],
       },
@@ -103,6 +104,7 @@ export const PRIVACY: Record<Lang, PrivacyText> = {
         points: [
           "Puedes eliminar tu cuenta en tus ajustes. Eso borra de inmediato tu perfil, anuncios, fotos, mensajes, favoritos y valoraciones.",
           "Las copias de seguridad los conservan hasta 30 días más.",
+          "Las fotos de un anuncio que borras se eliminan a los 90 días.",
           "Si una cuenta se bloqueó por abuso, guardamos su correo para que no pueda volver a registrarse.",
         ],
       },
