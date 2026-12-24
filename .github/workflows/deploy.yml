@@ -15,7 +15,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Fetch secrets from Scaleway Secret Manager
-        uses: scaleway/action-scw-secret@v0.0.12
+        uses: scaleway/action-scw-secret@b454408a91715a52a9074ac94882cdf4040365a1 # v0.0.12
         with:
           secret-names: |
             POSTGRES_DB,/test/marketplace/postgres-db
@@ -69,7 +69,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.2.5
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           GH_REPOSITORY: ${{ github.repository }}
         with:
@@ -191,7 +191,7 @@ jobs:
     environment: production
     steps:
       - name: Fetch secrets from Scaleway Secret Manager
-        uses: scaleway/action-scw-secret@v0.0.12
+        uses: scaleway/action-scw-secret@b454408a91715a52a9074ac94882cdf4040365a1 # v0.0.12
         with:
           secret-names: |
             POSTGRES_DB,/prod/marketplace/postgres-db
@@ -245,7 +245,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.2.5
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           GH_REPOSITORY: ${{ github.repository }}
         with:
