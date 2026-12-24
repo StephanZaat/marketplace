@@ -1,11 +1,11 @@
-import React from "react";
 import { Link } from "react-router-dom";
 import { MapPin, Eye } from "lucide-react";
 import { Listing } from "../api";
 import FavoriteButton from "./FavoriteButton";
 import { useLang } from "../contexts/LanguageContext";
 import { useCurrency } from "../contexts/CurrencyContext";
-import { getCategoryIcon } from "../lib/categoryIcons";
+import { conditionLabel, isFree } from "../lib/labels";
+import CatIcon from "./CatIcon";
 
 const CONDITION_COLORS: Record<string, string> = {
   new:      "bg-green-100 text-green-700 border-green-200",
@@ -15,23 +15,18 @@ const CONDITION_COLORS: Record<string, string> = {
   poor:     "bg-red-100 text-red-700 border-red-200",
 };
 
-function CatIcon({ name, className = "w-3.5 h-3.5" }: { name?: string | null; className?: string }) {
-  const Icon = getCategoryIcon(name);
-  return <Icon className={className} />;
-}
-
 interface Props {
   listing: Listing;
+  /** Visible right away: don't wait for scrolling */
+  eager?: boolean;
 }
 
-export default function ListingCard({ listing }: Props) {
+export default function ListingCard({ listing, eager = false }: Props) {
   const { t } = useLang();
   const { currency, formatPrice } = useCurrency();
-  const conditionLabels: Record<string, string> = {
-    new: t.condNew, like_new: t.condLikeNew, good: t.condGood, fair: t.condFair, poor: t.condPoor,
-  };
+  const free = isFree(listing.price);
   const thumb = listing.thumbnail ?? listing.images[0];
-  const location = listing.seller_location ?? listing.location;
+  const location = listing.seller_location || listing.location;
   const altText = [listing.title, listing.category_name, location, "Aruba"].filter(Boolean).join(" — ");
 
   return (
@@ -45,6 +40,7 @@ export default function ListingCard({ listing }: Props) {
           <img
             src={thumb}
             alt={altText}
+            loading={eager ? "eager" : "lazy"}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-400"
           />
         ) : (
@@ -57,10 +53,10 @@ export default function ListingCard({ listing }: Props) {
 
         {/* Price badge */}
         <div className="absolute bottom-2 left-2">
-          <span className={`text-white text-sm font-bold px-2.5 py-1 rounded-lg shadow-md ${parseFloat(listing.price) === 0 ? "bg-green-600" : "bg-ocean-600"}`}>
-            {parseFloat(listing.price) === 0
+          <span className={`text-white text-sm font-bold px-2.5 py-1 rounded-lg shadow-md ${free ? "bg-green-600" : "bg-ocean-600"}`}>
+            {free
               ? t.free
-              : <>{formatPrice(parseFloat(listing.price))}{listing.is_negotiable && currency === "AWG" && <span className="font-normal opacity-80 ml-1">OBO</span>}</>
+              : <>{formatPrice(parseFloat(listing.price))}{listing.is_negotiable && currency === "AWG" && <span className="font-normal opacity-80 ml-1">{t.negotiableShort}</span>}</>
             }
           </span>
         </div>
@@ -83,7 +79,7 @@ export default function ListingCard({ listing }: Props) {
             </span>
           )}
           <span className={`text-xs px-2 py-0.5 rounded-full font-medium border ${CONDITION_COLORS[listing.condition] ?? "bg-gray-100 text-gray-600 border-gray-200"}`}>
-            {conditionLabels[listing.condition] ?? listing.condition}
+            {conditionLabel(t, listing.condition)}
           </span>
         </div>
 

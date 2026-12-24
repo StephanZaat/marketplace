@@ -1,6 +1,9 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import LocationMap from "../components/LocationMap";
+import { renderAt } from "./helpers";
+
+const render = (ui: React.ReactNode) => renderAt("/", ui);
 
 function clickMapButton(location: string) {
   fireEvent.click(screen.getByRole("button", { name: location }));
@@ -23,9 +26,7 @@ describe("LocationMap", () => {
     render(<LocationMap location="Noord" />);
     clickMapButton("Noord");
     expect(screen.getByText("Noord, Aruba")).toBeInTheDocument();
-    const allButtons = screen.getAllByRole("button");
-    const closeBtn = allButtons.find((b) => b.textContent === "");
-    fireEvent.click(closeBtn!);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByText("Noord, Aruba")).not.toBeInTheDocument();
   });
 
@@ -42,5 +43,11 @@ describe("LocationMap", () => {
     clickMapButton("San Nicolas");
     const link = screen.getByRole("link", { name: /open in openstreetmap/i });
     expect(link).toHaveAttribute("href", expect.stringContaining("San%20Nicolas"));
+  });
+
+  it("offers no map for an area it has no position for", () => {
+    render(<LocationMap location="Eagle Beach" />);
+    expect(screen.getByText("Eagle Beach")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

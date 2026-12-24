@@ -117,6 +117,7 @@ export default function CategoryTreeNav({ nodes, selected, onSelect, depth = 0, 
         <input
           type="text"
           placeholder={t.searchCategories}
+          aria-label={t.searchCategories}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full text-xs pl-7 pr-6 py-1.5 rounded-lg border border-gray-200 bg-gray-50 focus:outline-none focus:ring-1 focus:ring-ocean-400"
@@ -124,6 +125,7 @@ export default function CategoryTreeNav({ nodes, selected, onSelect, depth = 0, 
         {search && (
           <button
             onClick={() => setSearch("")}
+            aria-label={t.clearSearch}
             className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
           >
             <X className="w-3.5 h-3.5" />
@@ -145,7 +147,7 @@ export default function CategoryTreeNav({ nodes, selected, onSelect, depth = 0, 
           </button>
         )}
         {visible.length === 0 ? (
-          <p className="text-xs text-gray-400 px-2 py-2">{t.noListingsFound}</p>
+          <p className="text-xs text-gray-400 px-2 py-2">{t.noCategoriesFound}</p>
         ) : (
           visible.map((node) => (
             <Node

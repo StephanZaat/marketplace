@@ -1,43 +1,49 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ShieldCheck, MessageCircle, TrendingUp,
   Tag, ChevronRight, ChevronDown, Zap, Users, ArrowUpDown, Star,
 } from "lucide-react";
-import api, { Listing, CategoryTree, catName } from "../api";
-import ListingCard from "../components/ListingCard";
+import api, { Listing, catName } from "../api";
+import CatIcon from "../components/CatIcon";
+import ListingGrid from "../components/ListingGrid";
+import LoadError from "../components/LoadError";
 import SEO from "../components/SEO";
 import { useLang } from "../contexts/LanguageContext";
-import { getCategoryIcon } from "../lib/categoryIcons";
+import { useCategoryTree } from "../hooks/useCategoryTree";
 
 const CATS_INITIAL = 14;
 
-function CatIcon({ name }: { name: string | null }) {
-  const Icon = getCategoryIcon(name);
-  return <Icon className="w-6 h-6" />;
+/** One row of ads. `null` while loading, "error" when that failed. */
+type Section = Listing[] | null | "error";
+
+function useSection(query: string): [Section, () => void] {
+  const [section, setSection] = useState<Section>(null);
+  const load = useCallback(() => {
+    setSection(null);
+    api.get<Listing[]>(`/listings?limit=8&${query}`).then((r) => setSection(r.data), () => setSection("error"));
+  }, [query]);
+  useEffect(load, [load]);
+  return [section, load];
 }
 
 export default function Home() {
   const { t, lang } = useLang();
-  const [popularListings, setPopularListings] = useState<Listing[]>([]);
-  const [recentListings, setRecentListings] = useState<Listing[]>([]);
-  const [featuredListings, setFeaturedListings] = useState<Listing[]>([]);
-  const [tree, setTree] = useState<CategoryTree[]>([]);
+  const [popular, reloadPopular] = useSection("sort_by=views&sort_dir=desc");
+  const [recent] = useSection("sort_by=date&sort_dir=desc");
+  const [featured] = useSection("featured=true&sort_by=date&sort_dir=desc");
+  const tree = useCategoryTree();
   const [showAllCats, setShowAllCats] = useState(false);
   const [catSort, setCatSort] = useState<"popular" | "alpha">("popular");
   const [stats, setStats] = useState<{ active_listings: number; active_sellers: number } | null>(null);
 
   useEffect(() => {
-    api.get<Listing[]>("/listings?limit=8&sort_by=views&sort_dir=desc").then((r) => setPopularListings(r.data)).catch(() => {});
-    api.get<Listing[]>("/listings?limit=8&sort_by=date&sort_dir=desc").then((r) => setRecentListings(r.data)).catch(() => {});
-    api.get<Listing[]>("/listings?featured=true&limit=8&sort_by=date&sort_dir=desc").then((r) => setFeaturedListings(r.data)).catch(() => {});
-    api.get<CategoryTree[]>("/categories/tree").then((r) => setTree(r.data)).catch(() => {});
     api.get<{ active_listings: number; active_sellers: number }>("/listings/stats").then((r) => setStats(r.data)).catch(() => {});
   }, []);
 
   const sortedTree = catSort === "popular"
     ? [...tree].sort((a, b) => b.listing_count - a.listing_count)
-    : [...tree].sort((a, b) => a.name.localeCompare(b.name));
+    : [...tree].sort((a, b) => catName(a, lang).localeCompare(catName(b, lang)));
   const visibleCats = showAllCats ? sortedTree : sortedTree.slice(0, CATS_INITIAL);
 
   const localBusinessLd = {
@@ -60,10 +66,11 @@ export default function Home() {
       <section className="relative overflow-hidden min-h-[420px] flex items-center">
         {/* Background photo */}
         <picture>
-          <source srcSet="/aruba-hero.webp" type="image/webp" />
+          <source media="(max-width: 640px)" srcSet="/aruba-hero-960.webp" type="image/webp" />
           <img
-            src="/aruba-hero.jpg"
-            alt="Aruba beach"
+            src="/aruba-hero.webp"
+            alt=""
+            fetchPriority="high"
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
         </picture>
@@ -125,10 +132,10 @@ export default function Home() {
               <button
                 onClick={() => setCatSort(s => s === "popular" ? "alpha" : "popular")}
                 className="flex items-center gap-1 text-xs text-gray-500 hover:text-ocean-600 transition-colors"
-                title={catSort === "popular" ? "Switch to alphabetical" : "Switch to most popular"}
+                title={catSort === "popular" ? t.sortPopularTitle : t.sortAZTitle}
               >
                 <ArrowUpDown className="w-3 h-3" />
-                {catSort === "popular" ? "Popular" : "A–Z"}
+                {catSort === "popular" ? t.sortPopular : "A–Z"}
               </button>
             </div>
             <Link to="/listings" className="hidden sm:flex items-center gap-1 text-ocean-600 hover:text-ocean-800 text-sm font-medium transition-colors">
@@ -144,7 +151,7 @@ export default function Home() {
                 className="group flex flex-col items-center gap-1.5 p-2 rounded-xl bg-white hover:bg-white border border-transparent hover:border-ocean-200 transition-all hover:shadow-sm"
               >
                 <div className="w-10 h-10 rounded-xl bg-ocean-100 text-ocean-600 flex items-center justify-center group-hover:bg-ocean-600 group-hover:text-white transition-all group-hover:scale-110">
-                  <CatIcon name={cat.icon} />
+                  <CatIcon name={cat.icon} className="w-6 h-6" />
                 </div>
                 <span className="text-xs font-medium text-gray-600 group-hover:text-ocean-700 text-center leading-tight transition-colors">
                   {catName(cat, lang)}
@@ -173,32 +180,28 @@ export default function Home() {
       </section>
 
       {/* ── Featured (picked in admin) ───────────────────────────────────────── */}
-      {featuredListings.length > 0 && (
+      {Array.isArray(featured) && featured.length > 0 && (
         <section className="bg-white pt-8">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
               <Star className="w-5 h-5 text-sand-500 fill-sand-400" /> {t.featured}
             </h2>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {featuredListings.map((l) => <ListingCard key={l.id} listing={l} />)}
-            </div>
+            <ListingGrid listings={featured} />
           </div>
         </section>
       )}
 
       {/* ── Recently Added ───────────────────────────────────────────────────── */}
-      {recentListings.length > 0 && (
+      {Array.isArray(recent) && recent.length > 0 && (
         <section className="bg-white py-8">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-lg font-bold text-gray-900">{t.recentlyAdded}</h2>
-              <Link to="/listings?sort_by=date&sort_dir=desc" className="flex items-center gap-1 text-ocean-600 hover:text-ocean-800 text-sm font-medium transition-colors">
+              <Link to="/listings" className="flex items-center gap-1 text-ocean-600 hover:text-ocean-800 text-sm font-medium transition-colors">
                 {t.viewAll} <ChevronRight className="w-4 h-4" />
               </Link>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {recentListings.map((l) => <ListingCard key={l.id} listing={l} />)}
-            </div>
+            <ListingGrid listings={recent} />
           </div>
         </section>
       )}
@@ -208,15 +211,15 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-900">{t.mostPopular}</h2>
-            <Link to="/listings?sort_by=views&sort_dir=desc" className="flex items-center gap-1 text-ocean-600 hover:text-ocean-800 text-sm font-medium transition-colors">
+            <Link to="/listings?sort=views-desc" className="flex items-center gap-1 text-ocean-600 hover:text-ocean-800 text-sm font-medium transition-colors">
               {t.viewAll} <ChevronRight className="w-4 h-4" />
             </Link>
           </div>
 
-          {popularListings.length > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {popularListings.map((l) => <ListingCard key={l.id} listing={l} />)}
-            </div>
+          {popular === "error" ? (
+            <LoadError onRetry={reloadPopular} />
+          ) : !popular || popular.length > 0 ? (
+            <ListingGrid listings={popular ?? []} placeholders={popular ? 0 : 4} />
           ) : (
             <div className="text-center py-20 text-gray-400">
               <div className="text-5xl mb-4">🏄</div>
