@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { Eye, Calendar, ChevronLeft, ChevronRight, MessageCircle, Edit, Trash2, CheckCircle, AlertTriangle, Clock, Flag, Mail, Phone, RefreshCw, Heart } from "lucide-react";
+import { Eye, Calendar, ChevronLeft, ChevronRight, MessageCircle, Edit, Trash2, CheckCircle, AlertTriangle, Clock, Flag, Mail, Phone, RefreshCw, Heart, QrCode } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import toast from "react-hot-toast";
@@ -681,6 +681,11 @@ export default function ListingDetail() {
                       <RefreshCw className="w-4 h-4" /> {t.renewListing}
                     </button>
                   </div>
+                )}
+                {(listing.status === "active" || listing.status === "reserved") && (
+                  <Link to={`/listings/${id}/qr`} className="btn-secondary w-full justify-center gap-2">
+                    <QrCode className="w-4 h-4" /> {t.printQr}
+                  </Link>
                 )}
                 <Link to={`/listings/${id}/edit`} className="btn-secondary w-full justify-center gap-2">
                   <Edit className="w-4 h-4" /> {t.editListing}

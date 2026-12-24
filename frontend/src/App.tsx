@@ -15,6 +15,7 @@ import Home from "./pages/Home";
 
 const Listings = lazy(() => import("./pages/Listings"));
 const ListingDetail = lazy(() => import("./pages/ListingDetail"));
+const ListingQrSheet = lazy(() => import("./pages/ListingQrSheet"));
 const CreateListing = lazy(() => import("./pages/CreateListing"));
 const Messages = lazy(() => import("./pages/Messages"));
 const Login = lazy(() => import("./pages/Login"));
@@ -53,6 +54,7 @@ export default function App() {
               <Route path="/c/:slug" element={<Layout><Listings /></Layout>} />
               <Route path="/listings/new" element={<Layout><CreateListing /></Layout>} />
               <Route path="/listings/:id" element={<Layout><ListingDetail /></Layout>} />
+              <Route path="/listings/:id/qr" element={<ListingQrSheet />} />
               <Route path="/listings/:id/edit" element={<Layout><CreateListing /></Layout>} />
               <Route path="/messages" element={<Layout><Messages /></Layout>} />
               <Route path="/messages/:convId" element={<Layout><Messages /></Layout>} />
