@@ -3,7 +3,7 @@ import logging
 import pathlib
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -13,6 +13,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from app.config import get_settings
 from sqlalchemy import text
+from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
 from app.database import get_db, init_db, SessionLocal, engine, startup_lock
@@ -280,6 +281,14 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(SlowAPIMiddleware)
+
+
+@app.exception_handler(DataError)
+def _invalid_data(request: Request, exc: DataError):
+    """The database refused a value (too long, out of range, NUL byte): bad input, not a crash."""
+    logger.warning("Rejected value on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=422, content={"detail": "Invalid input"})
+
 
 app.add_middleware(
     CORSMiddleware,

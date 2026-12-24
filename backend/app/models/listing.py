@@ -17,6 +17,10 @@ class ListingStatus(str, enum.Enum):
     PENDING = "pending"  # held for admin review (see create_listing)
 
 
+# Only the seller and admins may see these.
+PRIVATE_STATUSES = (ListingStatus.PENDING, ListingStatus.INACTIVE)
+
+
 class ListingCondition(str, enum.Enum):
     NEW = "new"
     LIKE_NEW = "like_new"

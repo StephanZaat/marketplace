@@ -1,11 +1,11 @@
 """Admin: view/edit any listing, feature it, and act on several at once."""
-from decimal import Decimal
 from typing import Annotated, List, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app import email as mail
 from app.config import get_settings
 from app.database import get_db
 from app.models.admin import Admin
@@ -14,6 +14,7 @@ from app.models.listing import Listing, ListingCondition, ListingStatus
 from app.models.user import User
 from app.resolve import resolve_public_id
 from app.routers.admin_auth import get_current_admin
+from app.schemas.listing import Price
 from app.storage import resolve_image_url
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -27,7 +28,6 @@ def approve_pending(db: Session, listing: Listing, background_tasks: BackgroundT
     seller = db.query(User).filter(User.id == listing.seller_id).first()
     listing.status = ListingStatus.ACTIVE
     seller.is_trusted = True
-    from app import email as mail
     category = db.query(Category).filter(Category.id == listing.category_id).first()
     background_tasks.add_task(mail.send_new_listing, seller, listing, category.name if category else "")
 
@@ -66,7 +66,7 @@ def get_listing(listing_id: str, _admin: AdminDep, db: Session = Depends(get_db)
 class ListingAdminEdit(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=200)
     description: Optional[str] = Field(None, min_length=1, max_length=5000)
-    price: Optional[Decimal] = Field(None, ge=0)
+    price: Optional[Price] = None
     is_negotiable: Optional[bool] = None
     condition: Optional[ListingCondition] = None
     location: Optional[str] = Field(None, max_length=200)

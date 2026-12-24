@@ -1,20 +1,19 @@
+from datetime import datetime, timezone
 from typing import List
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app import email as mail
 from app.database import get_db
-from app.models.listing import Listing
+from app.limiter import limiter
+from app.models.listing import Listing, ListingStatus
 from app.models.message import Conversation, Message
 from app.models.user import User
-from app.resolve import (
-    resolve_public_id, _build_pid_map,
-    conversation_to_public_dict, message_to_public_dict,
-    listing_to_public_dict, user_to_public_dict,
-)
+from app.public_data import by_id, public_listings, public_user
+from app.resolve import resolve_public_id
 from app.routers.auth import get_current_user
-from app.schemas.message import MessageCreate, MessageOut, ConversationOut, ConversationDetail
-from app.schemas.listing import ListingOut
-from app.schemas.user import UserPublic
+from app.schemas.message import ConversationDetail, MessageCreate, MessageOut
 
 router = APIRouter(prefix="/messages", tags=["messages"])
 
@@ -28,35 +27,60 @@ def _get_conversation_or_404(conv_public_id: str, user_id: int, db: Session) -> 
     return conv
 
 
-def _build_conversation_detail(conv: Conversation, db: Session, current_user_id: int) -> dict:
-    """Build a ConversationDetail dict with all public IDs resolved."""
-    listing = db.query(Listing).filter(Listing.id == conv.listing_id).first()
-    buyer = db.query(User).filter(User.id == conv.buyer_id).first()
-    seller = db.query(User).filter(User.id == conv.seller_id).first()
-    messages = db.query(Message).filter(Message.conversation_id == conv.id).order_by(Message.created_at).all()
+def _message_dict(msg: Message, conv: Conversation, sender: User) -> dict:
+    return {
+        "id": msg.id, "conversation_id": conv.public_id, "sender_id": sender.public_id,
+        "body": msg.body, "is_read": msg.is_read, "created_at": msg.created_at,
+    }
 
-    conv_dict = conversation_to_public_dict(conv, db)
-    conv_dict["listing"] = listing_to_public_dict(listing, db) if listing else None
-    if buyer:
-        bd = user_to_public_dict(buyer)
-        conv_dict["buyer"] = bd
-    else:
-        conv_dict["buyer"] = None
-    if seller:
-        sd = user_to_public_dict(seller)
-        conv_dict["seller"] = sd
-    else:
-        conv_dict["seller"] = None
-    conv_dict["messages"] = [message_to_public_dict(m, db) for m in messages]
-    conv_dict["unread_count"] = 0
-    return conv_dict
+
+def _conversation_details(db: Session, convs: list[Conversation], viewer_id: int) -> list[dict]:
+    """Conversations with ad, people and messages, in a fixed number of queries."""
+    if not convs:
+        return []
+    listings = by_id(db, Listing, (c.listing_id for c in convs))
+    cards = dict(zip(listings, public_listings(db, list(listings.values()))))
+    users = by_id(db, User, [uid for c in convs for uid in (c.buyer_id, c.seller_id)])
+    messages: dict[int, list[Message]] = {c.id: [] for c in convs}
+    for m in (db.query(Message).filter(Message.conversation_id.in_(messages))
+              .order_by(Message.created_at, Message.id)):
+        messages[m.conversation_id].append(m)
+    return [{
+        "id": c.public_id,
+        "listing_id": cards[c.listing_id]["id"],
+        "buyer_id": users[c.buyer_id].public_id,
+        "seller_id": users[c.seller_id].public_id,
+        "created_at": c.created_at,
+        "updated_at": c.updated_at,
+        "listing": cards[c.listing_id],
+        "buyer": public_user(users[c.buyer_id]),
+        "seller": public_user(users[c.seller_id]),
+        "messages": [_message_dict(m, c, users[m.sender_id]) for m in messages[c.id]],
+        "unread_count": sum(not m.is_read and m.sender_id != viewer_id for m in messages[c.id]),
+    } for c in convs]
+
+
+def _notify(background_tasks: BackgroundTasks, recipient: User, sender: User, listing: Listing,
+            conv: Conversation, body: str) -> None:
+    if not recipient.is_active:
+        return
+    background_tasks.add_task(
+        mail.send_new_message,
+        recipient_email=recipient.email,
+        recipient_name=recipient.full_name or recipient.email,
+        # Never fall back to the sender's email address: they didn't share it.
+        sender_name=sender.full_name or "Someone",
+        listing_title=listing.title,
+        message_body=body,
+        conversation_id=conv.public_id,
+    )
 
 
 @router.get("/unread")
 def unread_count(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     count = db.query(Message).filter(
         Message.sender_id != current_user.id,
-        Message.is_read == False,
+        Message.is_read.is_(False),
         Message.conversation_id.in_(
             db.query(Conversation.id).filter(
                 (Conversation.buyer_id == current_user.id) | (Conversation.seller_id == current_user.id)
@@ -71,23 +95,13 @@ def list_conversations(db: Session = Depends(get_db), current_user: User = Depen
     convs = db.query(Conversation).filter(
         (Conversation.buyer_id == current_user.id) | (Conversation.seller_id == current_user.id)
     ).order_by(Conversation.updated_at.desc()).all()
-
-    result = []
-    for conv in convs:
-        detail = _build_conversation_detail(conv, db, current_user.id)
-        # Compute unread for this conversation
-        unread = db.query(Message).filter(
-            Message.conversation_id == conv.id,
-            Message.sender_id != current_user.id,
-            Message.is_read == False,
-        ).count()
-        detail["unread_count"] = unread
-        result.append(detail)
-    return result
+    return _conversation_details(db, convs, current_user.id)
 
 
 @router.post("/start/{listing_id}", response_model=ConversationDetail, status_code=201)
+@limiter.limit("20/hour")
 def start_conversation(
+    request: Request,
     listing_id: str,
     data: MessageCreate,
     background_tasks: BackgroundTasks,
@@ -103,58 +117,37 @@ def start_conversation(
         Conversation.listing_id == listing.id,
         Conversation.buyer_id == current_user.id,
     ).first()
-
     if not conv:
-        conv = Conversation(
-            listing_id=listing.id,
-            buyer_id=current_user.id,
-            seller_id=listing.seller_id,
-        )
+        if listing.status not in (ListingStatus.ACTIVE, ListingStatus.RESERVED):
+            raise HTTPException(status_code=400, detail="This item is no longer available")
+        conv = Conversation(listing_id=listing.id, buyer_id=current_user.id, seller_id=listing.seller_id)
         db.add(conv)
         db.flush()
 
-    msg = Message(conversation_id=conv.id, sender_id=current_user.id, body=data.body)
-    db.add(msg)
+    db.add(Message(conversation_id=conv.id, sender_id=current_user.id, body=data.body))
+    conv.updated_at = datetime.now(timezone.utc)
     db.commit()
-    db.refresh(conv)
 
-    detail = _build_conversation_detail(conv, db, current_user.id)
-
-    # Notify the seller about the new message
-    seller = db.query(User).filter(User.id == conv.seller_id).first()
-    buyer = db.query(User).filter(User.id == conv.buyer_id).first()
-    from app import email as mail
-    background_tasks.add_task(
-        mail.send_new_message,
-        recipient_email=seller.email,
-        recipient_name=seller.full_name or seller.email,
-        sender_name=buyer.full_name or buyer.email,
-        listing_title=listing.title,
-        message_body=data.body,
-        conversation_id=conv.public_id,
-    )
-
-    return detail
+    _notify(background_tasks, db.get(User, conv.seller_id), current_user, listing, conv, data.body)
+    return _conversation_details(db, [conv], current_user.id)[0]
 
 
 @router.get("/{conv_id}", response_model=ConversationDetail)
 def get_conversation(conv_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     conv = _get_conversation_or_404(conv_id, current_user.id, db)
-
-    # Mark messages as read
     db.query(Message).filter(
         Message.conversation_id == conv.id,
         Message.sender_id != current_user.id,
-        Message.is_read == False,
+        Message.is_read.is_(False),
     ).update({"is_read": True})
     db.commit()
-
-    detail = _build_conversation_detail(conv, db, current_user.id)
-    return detail
+    return _conversation_details(db, [conv], current_user.id)[0]
 
 
 @router.post("/{conv_id}", response_model=MessageOut, status_code=201)
+@limiter.limit("120/hour")
 def send_message(
+    request: Request,
     conv_id: str,
     data: MessageCreate,
     background_tasks: BackgroundTasks,
@@ -164,28 +157,12 @@ def send_message(
     conv = _get_conversation_or_404(conv_id, current_user.id, db)
     msg = Message(conversation_id=conv.id, sender_id=current_user.id, body=data.body)
     db.add(msg)
-    from datetime import datetime, timezone
     conv.updated_at = datetime.now(timezone.utc)
     db.commit()
-    db.refresh(msg)
 
-    # Notify the other party
-    other_id = conv.seller_id if current_user.id == conv.buyer_id else conv.buyer_id
-    other = db.query(User).filter(User.id == other_id).first()
-    listing = db.query(Listing).filter(Listing.id == conv.listing_id).first()
-    if other and listing:
-        from app import email as mail
-        background_tasks.add_task(
-            mail.send_new_message,
-            recipient_email=other.email,
-            recipient_name=other.full_name or other.email,
-            sender_name=current_user.full_name or current_user.email,
-            listing_title=listing.title,
-            message_body=data.body,
-            conversation_id=conv.public_id,
-        )
-
-    return message_to_public_dict(msg, db)
+    other = db.get(User, conv.seller_id if current_user.id == conv.buyer_id else conv.buyer_id)
+    _notify(background_tasks, other, current_user, db.get(Listing, conv.listing_id), conv, data.body)
+    return _message_dict(msg, conv, current_user)
 
 
 @router.get("/by-listing/{listing_id}")
@@ -199,14 +176,9 @@ def conversations_for_listing(
     if listing.seller_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not your listing")
     convs = db.query(Conversation).filter(Conversation.listing_id == listing.id).order_by(Conversation.updated_at.desc()).all()
-    buyer_ids = {c.buyer_id for c in convs}
-    buyer_pid_map = _build_pid_map(db, User, buyer_ids)
-    result = []
-    for conv in convs:
-        buyer = db.query(User).filter(User.id == conv.buyer_id).first()
-        result.append({
-            "conversation_id": conv.public_id,
-            "buyer_id": buyer_pid_map.get(conv.buyer_id, ""),
-            "buyer_name": buyer.full_name if buyer else None,
-        })
-    return result
+    buyers = by_id(db, User, (c.buyer_id for c in convs))
+    return [{
+        "conversation_id": c.public_id,
+        "buyer_id": buyers[c.buyer_id].public_id,
+        "buyer_name": buyers[c.buyer_id].full_name,
+    } for c in convs]

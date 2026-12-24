@@ -34,11 +34,11 @@ class TestSubmitReport:
         })
         assert resp.status_code == 201
 
-    def test_report_invalid_reason_returns_400(self, client, created_listing):
+    def test_report_invalid_reason_is_refused(self, client, created_listing):
         resp = client.post(f"/api/reports/listings/{created_listing['id']}", json={
             "reason": "bad_vibes",
         })
-        assert resp.status_code == 400
+        assert resp.status_code == 422
 
     def test_report_nonexistent_listing_returns_404(self, client):
         resp = client.post("/api/reports/listings/zzzzzzzzzz", json={"reason": "spam"})
