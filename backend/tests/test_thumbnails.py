@@ -35,10 +35,8 @@ def test_same_filename_gets_distinct_keys(monkeypatch):
     from types import SimpleNamespace
     from app import storage
 
-    saved = []
-    monkeypatch.setattr(storage, "_save_resized", lambda file, key, *a, **k: saved.append(key) or key)
-    upload = SimpleNamespace(filename="IMG_0001.jpg")
-    storage.save_listing_image(upload, 7, settings=None)
-    storage.save_listing_image(upload, 7, settings=None)
+    monkeypatch.setattr(storage, "_store_jpeg", lambda *a, **k: None)
+    saved = [storage.save_listing_image(SimpleNamespace(filename="IMG_0001.jpg", file=_jpeg((40, 30))), 7, settings=None)
+             for _ in range(2)]
     assert len(set(saved)) == 2
     assert all(k.startswith("listings/7/img-0001-") for k in saved)

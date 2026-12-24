@@ -11,6 +11,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
+from app.models.listing import Listing
 from app.models.upload import Upload
 from app.storage import _key_from_url, delete_listing_image
 
@@ -48,6 +49,24 @@ def _claim(db: Session, user_id: int, keys: list[str]) -> None:
         raise HTTPException(status_code=400, detail="Unknown image")
 
 
+def unused_images(db: Session, keys: list[str]) -> list[str]:
+    """The keys no ad points at any more (seed data shares catalog images).
+    Small site, so a full scan is fine."""
+    if not keys:
+        return []
+    in_use = {img for (imgs,) in db.query(Listing.images) for img in (imgs or [])}
+    return [k for k in keys if k not in in_use]
+
+
+def delete_images(keys: list[str], settings) -> None:
+    """Best effort: a failed delete leaves an orphaned file, never a broken ad."""
+    for key in keys:
+        try:
+            delete_listing_image(key, settings)
+        except Exception:
+            logger.warning("Could not delete image %s", key, exc_info=True)
+
+
 def take_user_uploads(db: Session, user_id: int) -> list[str]:
     """Delete the user's unattached upload rows (no commit) and return their keys."""
     keys = [k for (k,) in db.query(Upload.key).filter(Upload.user_id == user_id)]
@@ -73,11 +92,7 @@ def prune_stale_uploads(settings) -> int:
         return 0
     finally:
         db.close()
-    for key in keys:
-        try:
-            delete_listing_image(key, settings)
-        except Exception:
-            logger.warning("Could not delete stale upload %s", key, exc_info=True)
+    delete_images(keys, settings)
     if keys:
         logger.info("Pruned %d unattached uploads", len(keys))
     return len(keys)

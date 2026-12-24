@@ -1,21 +1,25 @@
 import io
+import logging
 import re
 import secrets
 import shutil
+from functools import lru_cache
 from pathlib import Path
 from typing import BinaryIO
 
-from fastapi import UploadFile
+import boto3
+from fastapi import HTTPException, UploadFile
 from PIL import Image, ImageOps
+
+from app.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 _IMAGES_DIR = Path(__file__).parent / "uploads" / "images"
 _VALID_EXTENSIONS = frozenset({"jpg", "jpeg", "png", "webp"})
-_CONTENT_TYPES = {
-    "jpg": "image/jpeg",
-    "jpeg": "image/jpeg",
-    "png": "image/png",
-    "webp": "image/webp",
-}
+_FORMATS = ("JPEG", "PNG", "WEBP")  # what the file must really be, whatever its name says
+# Refuse larger pictures before decoding: a few KB can unpack to gigabytes.
+_MAX_PIXELS = 100_000_000
 
 # Resize limits
 _FULL_MAX = 1200
@@ -40,8 +44,9 @@ def _extension(filename: str) -> str:
     return filename.rsplit(".", 1)[-1].lower() if "." in filename else "jpg"
 
 
-def _get_s3_client(settings):
-    import boto3
+@lru_cache(maxsize=1)
+def _get_s3_client():
+    settings = get_settings()
     return boto3.client(
         "s3",
         region_name=settings.objectstore_region,
@@ -51,12 +56,27 @@ def _get_s3_client(settings):
     )
 
 
-def _resize_image(file: BinaryIO, max_size: int, quality: int) -> io.BytesIO:
+def _open_image(file: BinaryIO) -> Image.Image:
+    """Upright RGB image, transparency on white. HTTP 400 when it isn't a usable photo."""
+    try:
+        img = Image.open(file, formats=_FORMATS)
+        if img.width * img.height > _MAX_PIXELS:
+            raise HTTPException(status_code=400, detail="This photo is too large")
+        img = ImageOps.exif_transpose(img)
+        if img.mode.startswith("I"):  # 16-bit greyscale: scale down, convert() would clip to white
+            img = img.convert("I").point(lambda v: v / 256).convert("L")
+        if img.has_transparency_data:
+            rgba = img.convert("RGBA")
+            img = Image.new("RGB", rgba.size, "white")
+            img.paste(rgba, mask=rgba.getchannel("A"))
+        return img.convert("RGB")
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise HTTPException(status_code=400, detail="This file can't be read as a photo") from None
+
+
+def _resize_image(img: Image.Image, max_size: int, quality: int) -> io.BytesIO:
     """Resize image so longest side <= max_size. Returns JPEG bytes."""
-    img = Image.open(file)
-    img = ImageOps.exif_transpose(img)
-    if img.mode in ("RGBA", "P"):
-        img = img.convert("RGB")
+    img = img.copy()
     if max(img.size) > max_size:
         img.thumbnail((max_size, max_size), Image.LANCZOS)
     buf = io.BytesIO()
@@ -65,15 +85,17 @@ def _resize_image(file: BinaryIO, max_size: int, quality: int) -> io.BytesIO:
     return buf
 
 
-def make_thumbnail(file: BinaryIO) -> io.BytesIO:
+def _thumbnail(img: Image.Image) -> io.BytesIO:
     """Centre-crop to the card's 4:3 shape at 800x600. A plain longest-side resize
     left tall phone photos ~185px wide, which the card then blew up and blurred."""
-    img = ImageOps.exif_transpose(Image.open(file)).convert("RGB")
-    img = ImageOps.fit(img, _THUMB_SIZE, Image.LANCZOS)
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=_JPEG_QUALITY_THUMB, optimize=True)
+    ImageOps.fit(img, _THUMB_SIZE, Image.LANCZOS).save(buf, format="JPEG", quality=_JPEG_QUALITY_THUMB, optimize=True)
     buf.seek(0)
     return buf
+
+
+def make_thumbnail(file: BinaryIO) -> io.BytesIO:
+    return _thumbnail(_open_image(file))
 
 
 def _thumb_key(object_key: str) -> str:
@@ -94,13 +116,11 @@ def resolve_image_url(key: str | None, settings) -> str | None:
 
 
 def resolve_listing_images(d: dict, settings) -> None:
-    """Resolve image URLs and set thumbnail on a listing dict in-place."""
+    """Resolve image URLs and set the thumbnails on a listing dict in-place."""
     raw = d.get("images") or []
     d["images"] = [resolve_image_url(img, settings) for img in raw]
-    if raw:
-        d["thumbnail"] = resolve_image_url(_thumb_key(raw[0]), settings)
-    else:
-        d["thumbnail"] = None
+    d["thumbnails"] = [resolve_image_url(_thumb_key(img), settings) for img in raw]
+    d["thumbnail"] = d["thumbnails"][0] if raw else None
 
 
 def _key_from_url(url: str, settings) -> str:
@@ -116,7 +136,7 @@ def _key_from_url(url: str, settings) -> str:
 
 def _upload_to_objectstore(file: BinaryIO, object_key: str, content_type: str, settings,
                            cache_control: str = _CACHE_FULL) -> None:
-    s3 = _get_s3_client(settings)
+    s3 = _get_s3_client()
     s3.upload_fileobj(
         file, settings.objectstore_bucket, object_key,
         ExtraArgs={"ContentType": content_type, "ACL": "public-read", "CacheControl": cache_control},
@@ -124,78 +144,47 @@ def _upload_to_objectstore(file: BinaryIO, object_key: str, content_type: str, s
 
 
 def _delete_from_objectstore(object_key: str, settings) -> None:
-    s3 = _get_s3_client(settings)
+    s3 = _get_s3_client()
     s3.delete_object(Bucket=settings.objectstore_bucket, Key=object_key)
 
 
-def _save_resized(file: UploadFile, object_key: str, local_rel: Path, settings,
-                  max_size: int, quality: int, with_thumb: bool = False) -> str:
-    """Resize image, upload full version (and optionally a thumbnail), return the full-size key."""
-    original = file.filename or "image"
-    ext = _extension(original)
-    if ext not in _VALID_EXTENSIONS:
-        from fastapi import HTTPException
-        raise HTTPException(status_code=400, detail="Unsupported file type -- use jpg, png or webp")
-
-    # Full-size key always ends in .jpg since we convert to JPEG
-    full_key = object_key.rsplit(".", 1)[0] + ".jpg"
-    full_local = Path(str(local_rel).rsplit(".", 1)[0] + ".jpg")
-
-    raw = file.file.read()
-
-    # Full-size
-    full_buf = _resize_image(io.BytesIO(raw), max_size, quality)
-
+def _store_jpeg(data: BinaryIO, key: str, settings, cache_control: str) -> None:
     if settings.objectstore_enabled:
-        _upload_to_objectstore(full_buf, full_key, "image/jpeg", settings)
-    else:
-        dest = _IMAGES_DIR / full_local
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with open(dest, "wb") as f:
-            shutil.copyfileobj(full_buf, f)
+        _upload_to_objectstore(data, key, "image/jpeg", settings, cache_control=cache_control)
+        return
+    dest = _IMAGES_DIR / key
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with open(dest, "wb") as f:
+        shutil.copyfileobj(data, f)
 
-    # Thumbnail
+
+def _save_photo(file: UploadFile, folder: str, settings, max_size: int, with_thumb: bool) -> str:
+    """Store a photo as JPEG (and optionally its thumbnail) and return the full-size key."""
+    name = file.filename or "image"
+    if _extension(name) not in _VALID_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Unsupported file type -- use jpg, png or webp")
+    img = _open_image(file.file)
+    # Random suffix: two photos with the same filename must not overwrite each other.
+    key = f"{folder}/{_safe_stem(name)}-{secrets.token_hex(8)}.jpg"
+    _store_jpeg(_resize_image(img, max_size, _JPEG_QUALITY_FULL), key, settings, _CACHE_FULL)
     if with_thumb:
-        thumb_buf = make_thumbnail(io.BytesIO(raw))
-        tk = _thumb_key(full_key)
-        if settings.objectstore_enabled:
-            _upload_to_objectstore(thumb_buf, tk, "image/jpeg", settings, cache_control=_CACHE_THUMB)
-        else:
-            thumb_dest = _IMAGES_DIR / tk
-            thumb_dest.parent.mkdir(parents=True, exist_ok=True)
-            with open(thumb_dest, "wb") as f:
-                shutil.copyfileobj(thumb_buf, f)
-
-    return full_key
+        _store_jpeg(_thumbnail(img), _thumb_key(key), settings, _CACHE_THUMB)
+    return key
 
 
 def save_listing_image(file: UploadFile, resource_id: int | str, settings) -> str:
     """Upload a listing image (full + thumbnail) and return the full-size key."""
-    original = file.filename or "image"
-    stem = _safe_stem(original)
-    ext = _extension(original)
-    # Random suffix: two photos with the same filename must not overwrite each other.
-    object_key = f"listings/{resource_id}/{stem}-{secrets.token_hex(3)}.{ext}"
-    return _save_resized(file, object_key, Path(object_key), settings,
-                         max_size=_FULL_MAX, quality=_JPEG_QUALITY_FULL, with_thumb=True)
+    return _save_photo(file, f"listings/{resource_id}", settings, _FULL_MAX, with_thumb=True)
 
 
 def save_upload_image(file: UploadFile, user_public_id: str, settings) -> str:
     """Store a photo uploaded before it belongs to a listing (full + thumbnail)."""
-    original = file.filename or "image"
-    object_key = f"uploads/{user_public_id}/{_safe_stem(original)}-{secrets.token_hex(3)}.{_extension(original)}"
-    return _save_resized(file, object_key, Path(object_key), settings,
-                         max_size=_FULL_MAX, quality=_JPEG_QUALITY_FULL, with_thumb=True)
+    return _save_photo(file, f"uploads/{user_public_id}", settings, _FULL_MAX, with_thumb=True)
 
 
-def save_avatar_image(file: UploadFile, user_id: int | str, settings) -> str:
+def save_avatar_image(file: UploadFile, user_public_id: str, settings) -> str:
     """Upload a user avatar (single size) and return the key."""
-    original = file.filename or "avatar"
-    stem = _safe_stem(original)
-    ext = _extension(original)
-    object_key = f"avatars/{user_id}/{stem}-{secrets.token_hex(3)}.{ext}"
-    return _save_resized(file, object_key, Path(object_key), settings,
-                         max_size=_AVATAR_MAX, quality=_JPEG_QUALITY_FULL, with_thumb=False)
+    return _save_photo(file, f"avatars/{user_public_id}", settings, _AVATAR_MAX, with_thumb=False)
 
 
 def delete_listing_image(key_or_url: str, settings) -> None:
@@ -205,14 +194,11 @@ def delete_listing_image(key_or_url: str, settings) -> None:
     key = _key_from_url(key_or_url, settings)
     tk = _thumb_key(key)
     if settings.objectstore_enabled:
-        try:
-            _delete_from_objectstore(key, settings)
-        except Exception:
-            pass
-        try:
-            _delete_from_objectstore(tk, settings)
-        except Exception:
-            pass
+        for k in (key, tk):
+            try:
+                _delete_from_objectstore(k, settings)
+            except Exception:
+                logger.warning("Could not delete %s from the object store", k, exc_info=True)
     else:
         for k in (key, tk):
             local_path = (_IMAGES_DIR / k).resolve()

@@ -181,7 +181,7 @@ def test_cleanup_removes_only_stale_uploads(auth_client, db, images_dir, monkeyp
 
 def test_purge_removes_pending_uploads(auth_client, admin_client, user, db, monkeypatch):
     deleted = []
-    monkeypatch.setattr("app.purge.delete_listing_image", lambda key, settings: deleted.append(key))
+    monkeypatch.setattr("app.pending_uploads.delete_listing_image", lambda key, settings: deleted.append(key))
     key = _upload(auth_client)
     admin_client.patch(f"/api/admin/users/{user.public_id}", json={"is_active": False})
     resp = admin_client.post(f"/api/admin/users/{user.public_id}/purge", json={})

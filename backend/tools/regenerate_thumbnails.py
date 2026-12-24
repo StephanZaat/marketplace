@@ -19,7 +19,7 @@ from app.storage import (  # noqa: E402
 def main() -> None:
     dry = "--dry-run" in sys.argv
     settings = get_settings()
-    s3 = _get_s3_client(settings) if settings.objectstore_enabled else None
+    s3 = _get_s3_client() if settings.objectstore_enabled else None
     db = SessionLocal()
     ok = failed = 0
     try:

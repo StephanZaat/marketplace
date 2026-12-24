@@ -29,7 +29,7 @@ def main() -> None:
     finally:
         db.close()
 
-    s3, bucket = _get_s3_client(settings), settings.objectstore_bucket
+    s3, bucket = _get_s3_client(), settings.objectstore_bucket
     ok = failed = 0
     for key, cache in [(k, _CACHE_FULL) for k in sorted(full)] + [(k, _CACHE_THUMB) for k in sorted(thumbs)]:
         try:
