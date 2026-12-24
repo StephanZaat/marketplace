@@ -1,8 +1,11 @@
-import React, { useEffect, useState, useCallback } from "react";
-import { useSearchParams, Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, MessageSquare, ExternalLink, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { MessageSquare, ExternalLink, X } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
 import adminApi from "../../adminApi";
+import { initial } from "../../lib/initial";
+import Pagination from "./Pagination";
+import { usePagedList } from "./usePagedList";
 
 interface ConvListing {
   id: string;
@@ -29,60 +32,21 @@ interface AdminMessage {
 }
 
 export default function AdminMessages() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [items, setItems] = useState<AdminConversation[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState(searchParams.get("q") || "");
+  const { items, total, loading, page, setParam, get } = usePagedList<AdminConversation>("/admin/messages", ["q"]);
+  const [q, setQ] = useState(get("q"));
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [messages, setMessages] = useState<AdminMessage[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
-
-  const page = Number(searchParams.get("page") || 1);
-  const limit = 25;
-
-  const load = useCallback(() => {
-    setLoading(true);
-    adminApi
-      .get("/admin/messages", { params: { page, limit, q: q || undefined } })
-      .then((res) => {
-        setItems(res.data.items);
-        setTotal(res.data.total);
-      })
-      .finally(() => setLoading(false));
-  }, [page, q]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  function setPage(p: number) {
-    const next = new URLSearchParams(searchParams);
-    next.set("page", String(p));
-    setSearchParams(next);
-  }
-
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const next = new URLSearchParams(searchParams);
-    next.set("q", q);
-    next.set("page", "1");
-    setSearchParams(next);
-  }
+  const [thread, setThread] = useState<AdminMessage[] | "loading" | "error">("loading");
+  const latest = useRef<string | null>(null);
 
   async function openConversation(id: string) {
-    if (expanded === id) { setExpanded(null); return; }
-    setExpanded(id);
-    setLoadingMessages(true);
-    try {
-      const res = await adminApi.get(`/admin/messages/${id}`);
-      setMessages(res.data);
-    } finally {
-      setLoadingMessages(false);
-    }
+    const next = expanded === id ? null : id;
+    latest.current = next;
+    setExpanded(next);
+    if (!next) return;
+    setThread("loading");
+    const result = await adminApi.get<AdminMessage[]>(`/admin/messages/${id}`).then((r) => r.data, () => "error" as const);
+    if (latest.current === id) setThread(result);
   }
-
-  const totalPages = Math.ceil(total / limit);
 
   return (
     <AdminLayout>
@@ -91,7 +55,7 @@ export default function AdminMessages() {
             Messages
             <span className="ml-2 text-lg font-normal text-gray-400">({total} conversations)</span>
           </h1>
-          <form onSubmit={handleSearch} className="flex gap-2">
+          <form onSubmit={(e) => { e.preventDefault(); setParam("q", q); }} className="flex gap-2">
             <input
               type="text"
               value={q}
@@ -174,18 +138,20 @@ export default function AdminMessages() {
                   <div className="border-t border-gray-100 bg-gray-50 px-4 py-3">
                     <div className="flex items-center justify-between mb-3">
                       <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Thread</span>
-                      <button onClick={() => setExpanded(null)} className="text-gray-400 hover:text-gray-600">
+                      <button onClick={() => setExpanded(null)} aria-label="Close thread" className="text-gray-400 hover:text-gray-600">
                         <X size={14} />
                       </button>
                     </div>
-                    {loadingMessages ? (
+                    {thread === "loading" ? (
                       <p className="text-xs text-gray-400">Loading messages…</p>
+                    ) : thread === "error" ? (
+                      <p role="alert" className="text-xs text-red-600">These messages could not be loaded.</p>
                     ) : (
                       <div className="space-y-2 max-h-80 overflow-y-auto">
-                        {messages.map((msg) => (
+                        {thread.map((msg) => (
                           <div key={msg.id} className="flex gap-2.5">
                             <div className="w-6 h-6 rounded-full bg-ocean-100 text-ocean-700 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
-                              {(msg.sender_name ?? "?")[0].toUpperCase()}
+                              {initial(msg.sender_name)}
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-baseline gap-2">
@@ -210,27 +176,7 @@ export default function AdminMessages() {
           </div>
         )}
 
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
-            <span>Page {page} of {totalPages}</span>
-            <div className="flex gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage(page - 1)}
-                className="flex items-center gap-1 px-3 py-1 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40"
-              >
-                <ChevronLeft size={14} /> Prev
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage(page + 1)}
-                className="flex items-center gap-1 px-3 py-1 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40"
-              >
-                Next <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination page={page} total={total} onPage={(p) => setParam("page", p)} />
       </AdminLayout>
   );
 }

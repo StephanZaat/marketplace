@@ -20,7 +20,7 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<Stats | null>(null);
 
   useEffect(() => {
-    adminApi.get("/admin/stats").then((res) => setStats(res.data));
+    adminApi.get("/admin/stats").then((res) => setStats(res.data), () => {});
   }, []);
 
   const cards = stats

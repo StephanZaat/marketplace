@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ExternalLink, ShieldCheck, Star, Trash2, UserX, UserCheck, Flag } from "lucide-react";
-import toast from "react-hot-toast";
 import AdminLayout from "../../components/AdminLayout";
 import adminApi from "../../adminApi";
 import { STATUS_BADGE } from "./adminStyles";
+import { runAction } from "./runAction";
 import PurgeDialog from "./PurgeDialog";
 
 interface UserListing {
@@ -59,7 +59,7 @@ export default function AdminUserDetail() {
     adminApi.get<UserDetail>(`/admin/users/${userId}`).then((r) => {
       setUser(r.data);
       setNote(r.data.admin_note ?? "");
-    }).catch(() => toast.error("User not found"));
+    }, () => {});
   }, [userId]);
   useEffect(() => { load(); }, [load]);
 
@@ -67,22 +67,18 @@ export default function AdminUserDetail() {
 
   async function setActive(active: boolean) {
     if (!active && !confirm("Suspend this user? Their live and pending listings are taken down.")) return;
-    await adminApi.patch(`/admin/users/${user!.id}`, { is_active: active });
-    toast.success(active ? "User reactivated" : "User suspended");
-    load();
+    if (await runAction(() => adminApi.patch(`/admin/users/${user!.id}`, { is_active: active }),
+      active ? "User reactivated" : "User suspended", "Change failed")) load();
   }
 
   async function setTrusted(trusted: boolean) {
-    await adminApi.patch(`/admin/users/${user!.id}/meta`, { is_trusted: trusted });
-    toast.success(trusted ? "Seller trusted: listings skip review" : "Trust removed");
-    load();
+    if (await runAction(() => adminApi.patch(`/admin/users/${user!.id}/meta`, { is_trusted: trusted }),
+      trusted ? "Seller trusted: listings skip review" : "Trust removed", "Change failed")) load();
   }
 
   async function saveNote() {
-    await adminApi.patch(`/admin/users/${user!.id}/meta`, { admin_note: note });
-    toast.success("Note saved");
+    await runAction(() => adminApi.patch(`/admin/users/${user!.id}/meta`, { admin_note: note }), "Note saved", "Saving failed");
   }
-
 
   return (
     <AdminLayout>

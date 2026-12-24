@@ -1,10 +1,13 @@
-import React, { Fragment, useEffect, useState, useCallback } from "react";
-import { useSearchParams, Link } from "react-router-dom";
-import { ExternalLink, ChevronLeft, ChevronRight, Star } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ExternalLink, Star } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
 import adminApi from "../../adminApi";
 import toast from "react-hot-toast";
 import { STATUS_BADGE } from "./adminStyles";
+import Pagination from "./Pagination";
+import { runAction } from "./runAction";
+import { usePagedList } from "./usePagedList";
 
 interface AdminListing {
   id: string;
@@ -33,75 +36,31 @@ const BULK_ACTIONS: { action: string; label: string; danger?: boolean }[] = [
   { action: "deactivate", label: "Deactivate", danger: true },
 ];
 
-const STATUS_OPTIONS = ["pending", "active", "reserved", "sold", "inactive"];
+const STATUS_OPTIONS = ["pending", "active", "reserved", "sold", "expired", "inactive"];
 
 export default function AdminListings() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [items, setItems] = useState<AdminListing[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const { items, setItems, total, loading, page, setParam, reload, get } = usePagedList<AdminListing>("/admin/listings", ["status", "q"]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const page = Number(searchParams.get("page") || 1);
-  const status = searchParams.get("status") || "";
-  const q = searchParams.get("q") || "";
-  const limit = 25;
-
-  const load = useCallback(() => {
-    setLoading(true);
-    const params: Record<string, any> = { page, limit };
-    if (status) params.status = status;
-    if (q) params.q = q;
-    adminApi
-      .get("/admin/listings", { params })
-      .then((res) => {
-        setItems(res.data.items);
-        setTotal(res.data.total);
-        setSelected(new Set());
-      })
-      .finally(() => setLoading(false));
-  }, [page, status, q]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  function setParam(key: string, value: string) {
-    const next = new URLSearchParams(searchParams);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    if (key !== "page") next.delete("page");
-    setSearchParams(next);
-  }
+  // A selection is only ever about the ads on screen
+  useEffect(() => setSelected(new Set()), [items]);
 
   async function updateStatus(id: string, newStatus: string) {
-    try {
-      await adminApi.patch(`/admin/listings/${id}`, { status: newStatus });
+    if (await runAction(() => adminApi.patch(`/admin/listings/${id}`, { status: newStatus }), "Status updated", "Failed to update status")) {
       setItems((prev) => prev.map((l) => (l.id === id ? { ...l, status: newStatus } : l)));
-      toast.success("Status updated");
-    } catch {
-      toast.error("Failed to update status");
     }
   }
 
   async function approve(id: string) {
-    try {
-      await adminApi.post(`/admin/listings/${id}/approve`);
+    if (await runAction(() => adminApi.post(`/admin/listings/${id}/approve`), "Approved; seller is now trusted", "Failed to approve")) {
       setItems((prev) => prev.map((l) => (l.id === id ? { ...l, status: "active", seller_trusted: true } : l)));
-      toast.success("Approved; seller is now trusted");
-    } catch {
-      toast.error("Failed to approve");
     }
   }
 
   async function rejectAndBan(listing: AdminListing) {
     if (!confirm(`Deactivate ${listing.seller_email ?? "this seller"} and take down all their listings?`)) return;
-    try {
-      await adminApi.patch(`/admin/users/${listing.seller_id}`, { is_active: false });
+    if (await runAction(() => adminApi.patch(`/admin/users/${listing.seller_id}`, { is_active: false }), "Seller deactivated", "Failed to deactivate seller")) {
       setItems((prev) => prev.map((l) => (l.seller_id === listing.seller_id && l.status !== "sold" ? { ...l, status: "inactive" } : l)));
-      toast.success("Seller deactivated");
-    } catch {
-      toast.error("Failed to deactivate seller");
     }
   }
 
@@ -120,13 +79,11 @@ export default function AdminListings() {
       const { data } = await adminApi.post("/admin/listings/bulk", { ids, action });
       const failed = Object.keys(data.failed).length;
       toast.success(`${data.done.length} updated${failed ? `, ${failed} skipped` : ""}`);
-      load();
+      reload();
     } catch {
       toast.error("Bulk action failed");
     }
   }
-
-  const totalPages = Math.ceil(total / limit);
 
   return (
     <AdminLayout>
@@ -142,12 +99,12 @@ export default function AdminListings() {
           <input
             type="text"
             placeholder="Search title…"
-            value={q}
-            onChange={(e) => setParam("q", e.target.value)}
+            value={get("q")}
+            onChange={(e) => setParam("q", e.target.value, true)}
             className="input text-sm py-1.5 w-56"
           />
           <select
-            value={status}
+            value={get("status")}
             onChange={(e) => setParam("status", e.target.value)}
             className="input text-sm py-1.5 w-auto"
           >
@@ -303,30 +260,7 @@ export default function AdminListings() {
           </table>
         </div>
 
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
-            <span>
-              Page {page} of {totalPages}
-            </span>
-            <div className="flex gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => setParam("page", String(page - 1))}
-                className="flex items-center gap-1 px-3 py-1 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40"
-              >
-                <ChevronLeft size={14} /> Prev
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setParam("page", String(page + 1))}
-                className="flex items-center gap-1 px-3 py-1 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40"
-              >
-                Next <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination page={page} total={total} onPage={(p) => setParam("page", p)} />
       </AdminLayout>
   );
 }

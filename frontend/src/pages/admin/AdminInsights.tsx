@@ -30,7 +30,7 @@ export default function AdminInsights() {
   const [asTable, setAsTable] = useState(false);
 
   useEffect(() => {
-    adminApi.get<Insights>("/admin/insights", { params: { weeks } }).then((r) => setData(r.data));
+    adminApi.get<Insights>("/admin/insights", { params: { weeks } }).then((r) => setData(r.data), () => {});
   }, [weeks]);
 
   return (

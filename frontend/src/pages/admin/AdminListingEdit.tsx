@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import AdminLayout from "../../components/AdminLayout";
 import adminApi from "../../adminApi";
 import { STATUS_BADGE } from "./adminStyles";
+import { runAction } from "./runAction";
 import { apiErrorMessage } from "../../lib/apiError";
 
 interface AdminListingDetail {
@@ -66,8 +67,8 @@ export default function AdminListingEdit() {
     adminApi.get<AdminListingDetail>(`/admin/listings/${listingId}`).then((r) => {
       setListing(r.data);
       setForm(r.data);
-    }).catch(() => toast.error("Listing not found"));
-    adminApi.get<AdminCategory[]>("/admin/categories").then((r) => setCats(r.data));
+    }, () => {});
+    adminApi.get<AdminCategory[]>("/admin/categories").then((r) => setCats(r.data), () => {});
   }, [listingId]);
 
   const tree = useMemo(() => flattenTree(cats), [cats]);
@@ -94,11 +95,12 @@ export default function AdminListingEdit() {
   }
 
   async function bulk(action: string) {
-    await adminApi.post("/admin/listings/bulk", { ids: [listing!.id], action });
-    const { data } = await adminApi.get<AdminListingDetail>(`/admin/listings/${listing!.id}`);
-    setListing(data);
-    setForm(data);
-    toast.success("Status updated");
+    await runAction(async () => {
+      await adminApi.post("/admin/listings/bulk", { ids: [listing!.id], action });
+      const { data } = await adminApi.get<AdminListingDetail>(`/admin/listings/${listing!.id}`);
+      setListing(data);
+      setForm(data);
+    }, "Status updated", "Change failed");
   }
 
   const isPublic = !["pending", "inactive"].includes(listing.status);

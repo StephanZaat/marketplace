@@ -1,9 +1,11 @@
-import React, { useEffect, useState, useCallback } from "react";
-import { useSearchParams, Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, ExternalLink, Trash2, ShieldX } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ExternalLink, Trash2, ShieldX } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
 import adminApi from "../../adminApi";
-import toast from "react-hot-toast";
+import { STATUS_BADGE } from "./adminStyles";
+import Pagination from "./Pagination";
+import { runAction } from "./runAction";
+import { usePagedList } from "./usePagedList";
 
 interface ReportedListing {
   id: string;
@@ -22,58 +24,18 @@ interface AdminReport {
 }
 
 export default function AdminReports() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [items, setItems] = useState<AdminReport[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const { items, setItems, total, setTotal, loading, page, setParam } = usePagedList<AdminReport>("/admin/reports");
 
-  const page = Number(searchParams.get("page") || 1);
-  const limit = 25;
-
-  const load = useCallback(() => {
-    setLoading(true);
-    adminApi
-      .get("/admin/reports", { params: { page, limit } })
-      .then((res) => {
-        setItems(res.data.items);
-        setTotal(res.data.total);
-      })
-      .finally(() => setLoading(false));
-  }, [page]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  function setPage(p: number) {
-    const next = new URLSearchParams(searchParams);
-    next.set("page", String(p));
-    setSearchParams(next);
-  }
-
-  async function dismiss(id: number) {
-    try {
-      await adminApi.delete(`/admin/reports/${id}`);
+  async function resolve(id: number, action: () => Promise<unknown>, done: string, failed: string) {
+    if (await runAction(action, done, failed)) {
       setItems((prev) => prev.filter((r) => r.id !== id));
-      setTotal((t) => t - 1);
-      toast.success("Report dismissed");
-    } catch {
-      toast.error("Failed to dismiss report");
+      setTotal((n) => n - 1);
     }
   }
-
-  async function takeAction(id: number) {
-    try {
-      await adminApi.post(`/admin/reports/${id}/action`);
-      setItems((prev) => prev.filter((r) => r.id !== id));
-      setTotal((t) => t - 1);
-      toast.success("Listing deactivated and report dismissed");
-    } catch {
-      toast.error("Failed to take action");
-    }
-  }
-
-  const totalPages = Math.ceil(total / limit);
+  const dismiss = (id: number) =>
+    resolve(id, () => adminApi.delete(`/admin/reports/${id}`), "Report dismissed", "Failed to dismiss report");
+  const takeAction = (id: number) =>
+    resolve(id, () => adminApi.post(`/admin/reports/${id}/action`), "Listing deactivated and report dismissed", "Failed to take action");
 
   return (
     <AdminLayout>
@@ -120,9 +82,7 @@ export default function AdminReports() {
                         {report.listing && (
                           <span
                             className={`text-xs px-1.5 py-0.5 rounded-full ${
-                              report.listing.status === "active"
-                                ? "bg-green-100 text-green-700"
-                                : "bg-gray-100 text-gray-600"
+                              STATUS_BADGE[report.listing.status] ?? "bg-gray-100 text-gray-600"
                             }`}
                           >
                             {report.listing.status}
@@ -175,29 +135,7 @@ export default function AdminReports() {
           </div>
         )}
 
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
-            <span>
-              Page {page} of {totalPages}
-            </span>
-            <div className="flex gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => setPage(page - 1)}
-                className="flex items-center gap-1 px-3 py-1 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40"
-              >
-                <ChevronLeft size={14} /> Prev
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setPage(page + 1)}
-                className="flex items-center gap-1 px-3 py-1 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40"
-              >
-                Next <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination page={page} total={total} onPage={(p) => setParam("page", p)} />
       </AdminLayout>
   );
 }

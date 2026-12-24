@@ -3,14 +3,11 @@ import { Eye, EyeOff, Pencil, Plus, Trash2, Check, X, ChevronRight, ChevronDown 
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/AdminLayout";
 import adminApi from "../../adminApi";
+import { apiErrorMessage } from "../../lib/apiError";
+import { runAction } from "./runAction";
 import { AdminCategory, flattenTree } from "./AdminListingEdit";
 
 type Draft = { name: string; name_es: string; parent_id: string; sort_order: number };
-
-function errorText(e: any, fallback: string) {
-  const d = e?.response?.data?.detail;
-  return typeof d === "string" ? d : fallback;
-}
 
 export default function AdminCategories() {
   const [cats, setCats] = useState<AdminCategory[]>([]);
@@ -19,7 +16,7 @@ export default function AdminCategories() {
   const [adding, setAdding] = useState<Draft>({ name: "", name_es: "", parent_id: "", sort_order: 0 });
 
   const load = useCallback(() => {
-    adminApi.get<AdminCategory[]>("/admin/categories").then((r) => setCats(r.data));
+    adminApi.get<AdminCategory[]>("/admin/categories").then((r) => setCats(r.data), () => {});
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -58,14 +55,13 @@ export default function AdminCategories() {
       toast.success("Category saved");
       load();
     } catch (e) {
-      toast.error(errorText(e, "Save failed"));
+      toast.error(apiErrorMessage(e, "Save failed"));
     }
   }
 
   async function toggleHidden(c: AdminCategory) {
-    await adminApi.patch(`/admin/categories/${c.id}`, { is_hidden: !c.is_hidden });
-    toast.success(c.is_hidden ? `${c.name} is visible again` : `${c.name} hidden from the site`);
-    load();
+    if (await runAction(() => adminApi.patch(`/admin/categories/${c.id}`, { is_hidden: !c.is_hidden }),
+      c.is_hidden ? `${c.name} is visible again` : `${c.name} hidden from the site`, "Change failed")) load();
   }
 
   async function remove(c: AdminCategory) {
@@ -75,7 +71,7 @@ export default function AdminCategories() {
       toast.success("Category deleted");
       load();
     } catch (e) {
-      toast.error(errorText(e, "Delete failed"));
+      toast.error(apiErrorMessage(e, "Delete failed"));
     }
   }
 
@@ -87,7 +83,7 @@ export default function AdminCategories() {
       toast.success("Category added");
       load();
     } catch (err) {
-      toast.error(errorText(err, "Add failed"));
+      toast.error(apiErrorMessage(err, "Add failed"));
     }
   }
 

@@ -1,10 +1,13 @@
 import React, { useEffect, useState, useCallback } from "react";
-import { useSearchParams, Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, ExternalLink, ShieldCheck, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ExternalLink, ShieldCheck, Trash2 } from "lucide-react";
 import AdminLayout from "../../components/AdminLayout";
 import adminApi from "../../adminApi";
-import toast from "react-hot-toast";
+import { initial } from "../../lib/initial";
+import Pagination from "./Pagination";
 import PurgeDialog from "./PurgeDialog";
+import { runAction } from "./runAction";
+import { usePagedList } from "./usePagedList";
 
 interface AdminUser {
   id: string;
@@ -28,54 +31,17 @@ interface BlockedEmail {
 }
 
 export default function AdminUsers() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [items, setItems] = useState<AdminUser[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-
-  const page = Number(searchParams.get("page") || 1);
-  const q = searchParams.get("q") || "";
-  const status = searchParams.get("status") || "";
-  const limit = 25;
+  const { items, setItems, total, loading, page, setParam, reload, get } = usePagedList<AdminUser>("/admin/users", ["q", "status"]);
+  const q = get("q");
+  const status = get("status");
   const [blocked, setBlocked] = useState<BlockedEmail[]>([]);
   const [showBlocked, setShowBlocked] = useState(false);
   const [purgingAll, setPurgingAll] = useState(false);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    const params: Record<string, any> = { page, limit };
-    if (q) params.q = q;
-    if (status) params.status = status;
-    adminApi
-      .get("/admin/users", { params })
-      .then((res) => {
-        setItems(res.data.items);
-        setTotal(res.data.total);
-      })
-      .finally(() => setLoading(false));
-  }, [page, q, status]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  function setParam(key: string, value: string) {
-    const next = new URLSearchParams(searchParams);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    if (key !== "page") next.delete("page");
-    setSearchParams(next);
-  }
-
   async function toggleActive(id: string, current: boolean) {
-    try {
-      await adminApi.patch(`/admin/users/${id}`, { is_active: !current });
-      setItems((prev) =>
-        prev.map((u) => (u.id === id ? { ...u, is_active: !current } : u))
-      );
-      toast.success(current ? "User deactivated" : "User activated");
-    } catch {
-      toast.error("Failed to update user");
+    if (await runAction(() => adminApi.patch(`/admin/users/${id}`, { is_active: !current }),
+      current ? "User deactivated" : "User activated", "Failed to update user")) {
+      setItems((prev) => prev.map((u) => (u.id === id ? { ...u, is_active: !current } : u)));
     }
   }
 
@@ -84,15 +50,12 @@ export default function AdminUsers() {
   }, []);
   useEffect(() => { loadBlocked(); }, [loadBlocked]);
 
-
   async function unblock(b: BlockedEmail) {
     if (!confirm(`Allow ${b.email} to sign up again?`)) return;
-    await adminApi.delete(`/admin/blocked-emails/${b.id}`);
-    setBlocked((prev) => prev.filter((x) => x.id !== b.id));
-    toast.success("Unblocked");
+    if (await runAction(() => adminApi.delete(`/admin/blocked-emails/${b.id}`), "Unblocked", "Failed to unblock")) {
+      setBlocked((prev) => prev.filter((x) => x.id !== b.id));
+    }
   }
-
-  const totalPages = Math.ceil(total / limit);
 
   return (
     <AdminLayout>
@@ -108,7 +71,7 @@ export default function AdminUsers() {
             title={`Purge all ${total} suspended users?`}
             description={<>Permanently deletes every suspended account with their listings, photos, conversations, favorites and ratings, and blocks their emails from signing up again. This can't be undone.</>}
             onRun={async (reason) => (await adminApi.post("/admin/users/purge-suspended", { reason })).data}
-            onClose={(purged) => { setPurgingAll(false); if (purged) { load(); loadBlocked(); } }}
+            onClose={(purged) => { setPurgingAll(false); if (purged) { reload(); loadBlocked(); } }}
           />
         )}
         <div className="flex gap-3 mb-4">
@@ -116,7 +79,7 @@ export default function AdminUsers() {
             type="text"
             placeholder="Search name or email…"
             value={q}
-            onChange={(e) => setParam("q", e.target.value)}
+            onChange={(e) => setParam("q", e.target.value, true)}
             className="input text-sm py-1.5 w-64"
           />
           <select value={status} onChange={(e) => setParam("status", e.target.value)} className="input text-sm py-1.5 w-auto">
@@ -124,7 +87,8 @@ export default function AdminUsers() {
             <option value="active">Active</option>
             <option value="suspended">Suspended</option>
           </select>
-          {status === "suspended" && total > 0 && (
+          {/* Purges every suspended account, so only while all of them are listed */}
+          {status === "suspended" && !q && total > 0 && (
             <button onClick={() => setPurgingAll(true)} className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-300 text-red-700 text-sm font-medium hover:bg-red-50">
               <Trash2 size={14} /> Purge all {total} suspended
             </button>
@@ -170,7 +134,7 @@ export default function AdminUsers() {
                           />
                         ) : (
                           <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-gray-500 text-xs font-medium shrink-0">
-                            {(user.full_name || user.email || "?")[0].toUpperCase()}
+                            {initial(user.full_name || user.email)}
                           </div>
                         )}
                         <div>
@@ -208,7 +172,7 @@ export default function AdminUsers() {
                         target="_blank"
                         className="text-gray-400 hover:text-gray-700"
                       >
-                        <ExternalLink size={14} />
+                        <ExternalLink size={14} aria-label="Public profile" />
                       </Link>
                     </td>
                   </tr>
@@ -238,29 +202,7 @@ export default function AdminUsers() {
           )}
         </div>
 
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between mt-4 text-sm text-gray-600">
-            <span>
-              Page {page} of {totalPages}
-            </span>
-            <div className="flex gap-2">
-              <button
-                disabled={page <= 1}
-                onClick={() => setParam("page", String(page - 1))}
-                className="flex items-center gap-1 px-3 py-1 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40"
-              >
-                <ChevronLeft size={14} /> Prev
-              </button>
-              <button
-                disabled={page >= totalPages}
-                onClick={() => setParam("page", String(page + 1))}
-                className="flex items-center gap-1 px-3 py-1 rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40"
-              >
-                Next <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        )}
+        <Pagination page={page} total={total} onPage={(p) => setParam("page", p)} />
       </AdminLayout>
   );
 }

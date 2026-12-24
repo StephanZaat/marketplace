@@ -29,7 +29,7 @@ export default function AdminVisitors() {
 
   useEffect(() => {
     setData(null);
-    adminApi.get<Traffic>("/admin/traffic", { params: { days } }).then((r) => setData(r.data));
+    adminApi.get<Traffic>("/admin/traffic", { params: { days } }).then((r) => setData(r.data), () => {});
   }, [days]);
 
   const vs = `vs previous ${days} days`;
