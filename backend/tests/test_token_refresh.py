@@ -11,9 +11,9 @@ from app.token_refresh import REFRESH_HEADER
 settings = get_settings()
 
 
-def _token(sub: str, minutes_left: float) -> str:
+def _token(sub: str, minutes_left: float, typ: str = "user") -> str:
     exp = datetime.now(timezone.utc) + timedelta(minutes=minutes_left)
-    return jwt.encode({"sub": sub, "exp": exp}, settings.jwt_secret_key, algorithm="HS256")
+    return jwt.encode({"sub": sub, "exp": exp, "typ": typ}, settings.jwt_secret_key, algorithm="HS256")
 
 
 def _exp(token: str) -> float:
@@ -45,6 +45,12 @@ class TestUserTokenRefresh:
         assert REFRESH_HEADER not in resp.headers
 
 
+    def test_token_from_before_the_login_code_fix_is_rejected(self, client, user):
+        exp = datetime.now(timezone.utc) + timedelta(days=20)
+        old = jwt.encode({"sub": str(user.id), "exp": exp}, settings.jwt_secret_key, algorithm="HS256")
+        assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {old}"}).status_code == 401
+
+
 class TestAdminTokenRefresh:
     def test_fresh_token_is_not_renewed(self, admin_client):
         resp = admin_client.get("/api/admin/auth/me")
@@ -52,7 +58,7 @@ class TestAdminTokenRefresh:
         assert REFRESH_HEADER not in resp.headers
 
     def test_old_8h_token_is_upgraded_to_7_days(self, client, admin):
-        old = _token(admin.username, minutes_left=8 * 60)
+        old = _token(admin.username, minutes_left=8 * 60, typ="admin")
         resp = client.get("/api/admin/auth/me", headers={"Authorization": f"Bearer {old}"})
         assert resp.status_code == 200
         new = resp.headers[REFRESH_HEADER]

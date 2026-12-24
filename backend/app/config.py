@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings
-from pydantic import ConfigDict
+from pydantic import ConfigDict, model_validator
 from functools import lru_cache
 from typing import List
 
@@ -46,6 +46,16 @@ class Settings(BaseSettings):
     objectstore_secret_key: str = ""
     objectstore_bucket: str = ""
     objectstore_public_url: str = ""
+
+    @property
+    def is_public_site(self) -> bool:
+        return self.site_url.startswith("https://")
+
+    @model_validator(mode="after")
+    def _no_placeholder_secrets_in_public(self):
+        if self.is_public_site and any(s.startswith("change_") for s in (self.secret_key, self.jwt_secret_key)):
+            raise ValueError("SECRET_KEY and JWT_SECRET_KEY must be set to real secrets on a public site")
+        return self
 
     @property
     def resolved_objectstore_public_url(self) -> str:

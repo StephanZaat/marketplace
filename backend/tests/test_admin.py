@@ -168,13 +168,13 @@ class TestAdminUsers:
         resp = client.patch(f"/api/admin/users/{user.public_id}", json={"is_active": False})
         assert resp.status_code == 401
 
-    def test_suspended_user_cannot_login(self, admin_client, client, user):
+    def test_suspended_user_cannot_login(self, admin_client, client, user, db):
         admin_client.patch(f"/api/admin/users/{user.public_id}", json={"is_active": False})
-        from app.routers.auth import _create_otp_token
-        otp_token = _create_otp_token(user.email, "123456")
+        from app.login_codes import issue_login_code
+        otp_token, code = issue_login_code(db, user.email)
         resp = client.post("/api/auth/otp-verify", json={
             "email": user.email,
-            "code": "123456",
+            "code": code,
             "otp_token": otp_token,
         })
         assert resp.status_code == 403

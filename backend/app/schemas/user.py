@@ -1,9 +1,13 @@
 from datetime import datetime
 from typing import Annotated, Optional
-from pydantic import AfterValidator, BaseModel, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, EmailStr, Field
 
 # Emails are case-insensitive: store and compare them lower-cased.
 NormalizedEmail = Annotated[EmailStr, AfterValidator(lambda v: v.strip().lower())]
+
+
+# An emptied text field means "not filled in", never an empty string.
+_blank_as_none = BeforeValidator(lambda v: (v.strip() or None) if isinstance(v, str) else v)
 
 
 class OtpSendRequest(BaseModel):
@@ -18,20 +22,20 @@ class OtpSendResponse(BaseModel):
 
 class OtpVerifyRequest(BaseModel):
     email: NormalizedEmail
-    code: str
-    otp_token: str
-    full_name: str | None = None
+    code: str = Field(max_length=10)
+    otp_token: str = Field(max_length=200)
+    full_name: Annotated[Optional[Annotated[str, Field(max_length=100)]], _blank_as_none] = None
 
 
 class UserUpdate(BaseModel):
-    full_name: Optional[str] = Field(None, max_length=100)
-    bio: Optional[str] = Field(None, max_length=1000)
-    location: Optional[str] = Field(None, max_length=200)
-    phone: Optional[str] = Field(None, max_length=30)
-    whatsapp: Optional[str] = Field(None, max_length=30)
-    contact_method: Optional[str] = Field(None, max_length=100)
-    languages: Optional[str] = Field(None, max_length=200)
-    preferred_language: Optional[str] = Field(None, max_length=10)
+    full_name: Annotated[Optional[Annotated[str, Field(max_length=100)]], _blank_as_none] = None
+    bio: Annotated[Optional[Annotated[str, Field(max_length=1000)]], _blank_as_none] = None
+    location: Annotated[Optional[Annotated[str, Field(max_length=200)]], _blank_as_none] = None
+    phone: Annotated[Optional[Annotated[str, Field(max_length=30)]], _blank_as_none] = None
+    whatsapp: Annotated[Optional[Annotated[str, Field(max_length=30)]], _blank_as_none] = None
+    contact_method: Annotated[Optional[Annotated[str, Field(max_length=100)]], _blank_as_none] = None
+    languages: Annotated[Optional[Annotated[str, Field(max_length=200)]], _blank_as_none] = None
+    preferred_language: Annotated[Optional[Annotated[str, Field(max_length=5)]], _blank_as_none] = None
 
 
 class UserPublic(BaseModel):

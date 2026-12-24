@@ -28,6 +28,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/admin/auth/token")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7   # 7 days unused; renewed while in use
 PREAUTH_TOKEN_EXPIRE_MINUTES = 5       # 5-minute window for TOTP step
+_TOKEN_TYPE = "admin"
 
 
 def hash_password(plain: str) -> str:
@@ -41,6 +42,7 @@ def verify_password(plain: str, hashed: str) -> bool:
 def create_access_token(data: dict, expire_minutes: int = ACCESS_TOKEN_EXPIRE_MINUTES) -> str:
     to_encode = data.copy()
     to_encode["exp"] = datetime.now(timezone.utc) + timedelta(minutes=expire_minutes)
+    to_encode["typ"] = _TOKEN_TYPE
     return jwt.encode(to_encode, settings.jwt_secret_key, algorithm=ALGORITHM)
 
 
@@ -57,7 +59,7 @@ def get_current_admin(
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
-        if not username:
+        if not username or payload.get("typ") != _TOKEN_TYPE:
             raise credentials_exc
         if payload.get("stage") == "pre-auth":
             raise credentials_exc
@@ -84,7 +86,7 @@ def get_preauth_admin(
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
-        if not username or payload.get("stage") != "pre-auth":
+        if not username or payload.get("typ") != _TOKEN_TYPE or payload.get("stage") != "pre-auth":
             raise credentials_exc
     except JWTError:
         raise credentials_exc
@@ -141,6 +143,9 @@ def totp_setup(
     admin: Annotated[Admin, Depends(get_current_admin)],
     db: Session = Depends(get_db),
 ):
+    if admin.totp_enabled:
+        # Never hand the secret out again: a stolen session could copy the second factor.
+        return TotpSetupOut(qr_uri="", secret="", enabled=True)
     if not admin.totp_secret:
         admin.totp_secret = pyotp.random_base32()
         db.commit()

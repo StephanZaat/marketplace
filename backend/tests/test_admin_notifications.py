@@ -4,7 +4,7 @@ import os
 import pytest
 
 from app import email as mail
-from app.routers.auth import _create_otp_token
+from app.login_codes import issue_login_code
 
 
 @pytest.fixture()
@@ -25,13 +25,13 @@ def _admin_mails(sent):
     return [m for m in sent if m["to"] == "support@marketplace.aw"]
 
 
-def test_signup_notifies_admin(client, sent, monkeypatch):
+def test_signup_notifies_admin(client, sent, monkeypatch, db):
     monkeypatch.setattr("app.routers.auth.country_for_ip", lambda ip: "AW")
     os.environ["DEV_OTP_CODE"] = "123456"
     try:
         client.post("/api/auth/otp-verify", json={
             "email": "new.seller@example.com", "code": "123456",
-            "otp_token": _create_otp_token("new.seller@example.com", "123456"), "full_name": "New Seller",
+            "otp_token": issue_login_code(db, "new.seller@example.com")[0], "full_name": "New Seller",
         })
     finally:
         os.environ.pop("DEV_OTP_CODE", None)
@@ -40,11 +40,11 @@ def test_signup_notifies_admin(client, sent, monkeypatch):
     assert "new.seller@example.com" in m["text"]
 
 
-def test_existing_user_login_does_not_notify(client, user, sent):
+def test_existing_user_login_does_not_notify(client, user, sent, db):
     os.environ["DEV_OTP_CODE"] = "123456"
     try:
         client.post("/api/auth/otp-verify", json={
-            "email": user.email, "code": "123456", "otp_token": _create_otp_token(user.email, "123456"),
+            "email": user.email, "code": "123456", "otp_token": issue_login_code(db, user.email)[0],
         })
     finally:
         os.environ.pop("DEV_OTP_CODE", None)

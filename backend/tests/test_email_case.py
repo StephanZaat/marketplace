@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.main import normalize_emails_on
 from app.models.user import User
-from app.routers.auth import _create_otp_token
+from app.login_codes import issue_login_code
 
 
 @pytest.fixture(autouse=True)
@@ -17,9 +17,9 @@ def dev_otp():
     os.environ.pop("DEV_OTP_CODE", None)
 
 
-def _login(client, email):
+def _login(client, db, email):
     return client.post("/api/auth/otp-verify", json={
-        "email": email, "code": "123456", "otp_token": _create_otp_token(email.strip().lower(), "123456"),
+        "email": email, "code": "123456", "otp_token": issue_login_code(db, email.strip().lower())[0],
     })
 
 
@@ -36,14 +36,14 @@ def _me(client, token):
 
 
 def test_mixed_case_login_finds_existing_account(client, user, db):
-    resp = _login(client, user.email.upper())
+    resp = _login(client, db, user.email.upper())
     assert resp.status_code == 200
     assert _me(client, resp.json()["access_token"])["id"] == user.public_id
     assert db.query(User).count() == 1
 
 
 def test_new_account_stored_lower_case(client, db):
-    assert _login(client, "  New.Person@Example.COM ").status_code == 200
+    assert _login(client, db, "  New.Person@Example.COM ").status_code == 200
     assert db.query(User).filter(User.email == "new.person@example.com").count() == 1
 
 
@@ -57,7 +57,7 @@ def test_active_account_wins_over_suspended_case_twin(client, db, allow_case_twi
     real = User(email="twin@example.com", full_name="real", is_verified=True, is_active=True)
     db.add_all([twin, real])
     db.commit()
-    resp = _login(client, "TWIN@example.com")
+    resp = _login(client, db, "TWIN@example.com")
     assert resp.status_code == 200
     assert _me(client, resp.json()["access_token"])["id"] == real.public_id
 

@@ -1,4 +1,4 @@
-"""Permanently remove a suspended user and everything they created."""
+"""Permanently remove a user and everything they created."""
 import logging
 
 from sqlalchemy import func, or_
@@ -9,24 +9,26 @@ from app.models.blocked_email import BlockedEmail
 from app.models.category_alert import CategoryAlert
 from app.models.favorite import Favorite
 from app.models.listing import Listing
+from app.models.login_code import LoginCode
 from app.models.message import Conversation, Message
 from app.models.rating import Rating
 from app.models.report import Report
 from app.models.user import User
-from app.pending_uploads import take_user_uploads
-from app.storage import delete_listing_image
+from app.pending_uploads import delete_images, take_user_uploads, unused_images
 
 logger = logging.getLogger(__name__)
 
 
-def purge_user(db: Session, user: User, reason: str | None = None) -> dict:
+def purge_user(db: Session, user: User, reason: str | None = None, block_email: bool = True) -> dict:
     """Delete the user's listings, photos, conversations, favorites, ratings and
-    alerts, then the user, and block their email from signing up again.
+    alerts, then the user, and (unless they left themselves) block their email
+    from signing up again.
 
     Database rows go in one transaction; photos are removed from storage only
     after it commits (best effort; a failed delete leaves an orphaned file,
     never a dangling row).
     """
+    user_id = user.id
     listing_ids = [lid for (lid,) in db.query(Listing.id).filter(Listing.seller_id == user.id)]
     images = [img for (imgs,) in db.query(Listing.images).filter(Listing.seller_id == user.id) for img in (imgs or [])]
     if user.avatar_url:
@@ -51,6 +53,7 @@ def purge_user(db: Session, user: User, reason: str | None = None) -> dict:
     )).delete(synchronize_session=False)
     db.query(Report).filter(Report.listing_id.in_(listing_ids)).delete(synchronize_session=False)
     db.query(Report).filter(Report.reporter_id == user.id).update({Report.reporter_id: None}, synchronize_session=False)
+    db.query(LoginCode).filter(LoginCode.email == user.email.strip().lower()).delete(synchronize_session=False)
     db.query(CategoryAlert).filter(CategoryAlert.user_id == user.id).delete(synchronize_session=False)
     db.query(Listing).filter(Listing.id.in_(listing_ids)).delete(synchronize_session=False)
     uploads = take_user_uploads(db, user.id)  # unattached photos: FK to the user
@@ -58,22 +61,13 @@ def purge_user(db: Session, user: User, reason: str | None = None) -> dict:
     email = user.email.strip().lower()
     # A case-twin account (legacy data) still uses this address: don't lock it out.
     shared = db.query(User.id).filter(func.lower(User.email) == email, User.id != user.id).first()
-    if not shared and not db.query(BlockedEmail.id).filter(BlockedEmail.email == email).first():
+    if block_email and not shared and not db.query(BlockedEmail.id).filter(BlockedEmail.email == email).first():
         db.add(BlockedEmail(email=email, reason=(reason or "purged by admin")[:200]))
     db.delete(user)
     db.commit()
 
-    # Never delete a file another listing still points at (seed data shares
-    # catalog images). Small site, so a full scan is fine.
-    still_used = {img for (imgs,) in db.query(Listing.images) for img in (imgs or [])}
-    images = [k for k in images if k not in still_used] + uploads
+    images = unused_images(db, images) + uploads
     counts["images"] = len(images)
-
-    settings = get_settings()
-    for key in images:
-        try:
-            delete_listing_image(key, settings)
-        except Exception:
-            logger.warning("Purge: could not delete image %s", key, exc_info=True)
-    logger.info("Purged user %s: %s", email, counts)
+    delete_images(images, get_settings())
+    logger.info("Purged user %d: %s", user_id, counts)
     return counts

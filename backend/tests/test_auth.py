@@ -1,7 +1,7 @@
 """Tests for /api/auth OTP endpoints."""
 import os
 import pytest
-from app.routers.auth import _create_otp_token
+from app.login_codes import issue_login_code
 
 
 @pytest.fixture(autouse=True)
@@ -30,8 +30,8 @@ class TestOtpSend:
 
 
 class TestOtpVerify:
-    def test_verify_existing_user(self, client, user):
-        otp_token = _create_otp_token(user.email, "123456")
+    def test_verify_existing_user(self, client, user, db):
+        otp_token = issue_login_code(db, user.email)[0]
         resp = client.post("/api/auth/otp-verify", json={
             "email": user.email,
             "code": "123456",
@@ -42,7 +42,7 @@ class TestOtpVerify:
 
     def test_verify_auto_creates_new_user(self, client, db):
         email = "brand_new@example.com"
-        otp_token = _create_otp_token(email, "123456")
+        otp_token = issue_login_code(db, email)[0]
         resp = client.post("/api/auth/otp-verify", json={
             "email": email,
             "code": "123456",
@@ -57,8 +57,8 @@ class TestOtpVerify:
         assert u is not None
         assert u.full_name == "Brand New"
 
-    def test_verify_wrong_code_returns_401(self, client, user):
-        otp_token = _create_otp_token(user.email, "123456")
+    def test_verify_wrong_code_returns_401(self, client, user, db):
+        otp_token = issue_login_code(db, user.email)[0]
         resp = client.post("/api/auth/otp-verify", json={
             "email": user.email,
             "code": "999999",
@@ -77,7 +77,7 @@ class TestOtpVerify:
     def test_verify_disabled_user_returns_403(self, client, db, user):
         user.is_active = False
         db.commit()
-        otp_token = _create_otp_token(user.email, "123456")
+        otp_token = issue_login_code(db, user.email)[0]
         resp = client.post("/api/auth/otp-verify", json={
             "email": user.email,
             "code": "123456",
@@ -87,7 +87,7 @@ class TestOtpVerify:
 
     def test_verify_new_user_default_name(self, client, db):
         email = "noname@example.com"
-        otp_token = _create_otp_token(email, "123456")
+        otp_token = issue_login_code(db, email)[0]
         resp = client.post("/api/auth/otp-verify", json={
             "email": email,
             "code": "123456",

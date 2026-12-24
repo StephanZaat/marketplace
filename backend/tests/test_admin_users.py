@@ -8,14 +8,14 @@ from app.models.favorite import Favorite
 from app.models.listing import Listing
 from app.models.message import Conversation, Message
 from app.models.user import User
-from app.routers.auth import _create_otp_token
+from app.login_codes import issue_login_code
 
 
 @pytest.fixture()
 def spammer_setup(auth_client, auth_client2, admin_client, listing_payload, user, user2, db, monkeypatch):
     """`user` posts a listing, `user2` favorites it and messages about it, then `user` is suspended."""
     deleted = []
-    monkeypatch.setattr("app.purge.delete_listing_image", lambda key, settings: deleted.append(key))
+    monkeypatch.setattr("app.pending_uploads.delete_listing_image", lambda key, settings: deleted.append(key))
     lid = auth_client.post("/api/listings", json=listing_payload).json()["id"]
     listing = db.query(Listing).filter(Listing.public_id == lid).one()
     listing.images = ["listings/1/a.jpg", "listings/1/b.jpg"]
@@ -88,10 +88,10 @@ class TestEmailBlock:
         resp = client.post("/api/auth/otp-send", json={"email": "Spam@Example.com"})
         assert resp.status_code == 403
 
-    def test_blocked_email_cannot_verify(self, client, blocked):
+    def test_blocked_email_cannot_verify(self, client, blocked, db):
         resp = client.post("/api/auth/otp-verify", json={
             "email": "spam@example.com", "code": "123456",
-            "otp_token": _create_otp_token("spam@example.com", "123456"),
+            "otp_token": issue_login_code(db, "spam@example.com")[0],
         })
         assert resp.status_code == 403
 
@@ -128,7 +128,7 @@ class TestDetailAndMeta:
         try:
             client.post("/api/auth/otp-verify", json={
                 "email": "new@example.com", "code": "123456",
-                "otp_token": _create_otp_token("new@example.com", "123456"),
+                "otp_token": issue_login_code(db, "new@example.com")[0],
             })
         finally:
             os.environ.pop("DEV_OTP_CODE", None)
