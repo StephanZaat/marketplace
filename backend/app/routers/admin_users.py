@@ -13,9 +13,9 @@ from app.models.blocked_email import BlockedEmail
 from app.models.category import Category
 from app.models.listing import Listing
 from app.models.message import Conversation, Message
-from app.models.rating import Rating
 from app.models.report import Report
 from app.models.user import User
+from app.public_data import seller_ratings
 from app.purge import purge_user
 from app.resolve import resolve_public_id
 from app.routers.admin_auth import get_current_admin
@@ -48,7 +48,7 @@ def user_detail(user_id: str, _admin: AdminDep, db: Session = Depends(get_db)):
                       .filter(Message.conversation_id.in_([c.id for c in convs]))
                       .group_by(Message.conversation_id))
 
-    avg, n = db.query(func.avg(Rating.score_overall), func.count(Rating.id)).filter(Rating.ratee_id == user.id).one()
+    avg, n = seller_ratings(db, [user.id]).get(user.id, (None, 0))
     report_count = db.query(func.count(Report.id)).filter(Report.listing_id.in_(listing_ids)).scalar()
 
     return {
@@ -64,7 +64,7 @@ def user_detail(user_id: str, _admin: AdminDep, db: Session = Depends(get_db)):
         "signup_country": user.signup_country,
         "admin_note": user.admin_note,
         "created_at": user.created_at.isoformat(),
-        "rating_avg": round(float(avg), 1) if avg is not None else None,
+        "rating_avg": avg,
         "rating_count": n,
         "reports_against": report_count,
         "listings": [{

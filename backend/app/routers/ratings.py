@@ -1,6 +1,6 @@
-from typing import List, Optional
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
@@ -9,7 +9,8 @@ from app.models.message import Conversation
 from app.models.listing import Listing, ListingStatus
 from app.models.rating import Rating
 from app.models.user import User
-from app.resolve import resolve_public_id, _build_pid_map
+from app.public_data import by_id
+from app.resolve import obj_to_dict, resolve_public_id
 from app.routers.auth import get_current_user
 from app.schemas.rating import RatingCreate, RatingOut, PendingRating, UserRatingStats, SellerStats, BuyerStats
 
@@ -30,7 +31,7 @@ def get_pending_ratings(
         .join(Listing, Listing.id == Conversation.listing_id)
         .filter(
             Listing.status == ListingStatus.SOLD,
-            Conversation.is_sold_to == True,
+            Conversation.is_sold_to.is_(True),
             (Conversation.buyer_id == uid) | (Conversation.seller_id == uid),
         )
         .all()
@@ -42,35 +43,22 @@ def get_pending_ratings(
         for r in db.query(Rating.listing_id).filter(Rating.rater_id == uid).all()
     }
 
+    convs = [c for c in convs if c.listing_id not in already_rated]
+    listings = by_id(db, Listing, (c.listing_id for c in convs))
+    others = by_id(db, User, (c.seller_id if c.buyer_id == uid else c.buyer_id for c in convs))
+
     pending = []
     for conv in convs:
-        if conv.listing_id in already_rated:
-            continue
-        listing = db.query(Listing).filter(Listing.id == conv.listing_id).first()
-        if not listing:
-            continue
-
-        if conv.buyer_id == uid:
-            role = "buyer_rating_seller"
-            other_user_id = conv.seller_id
-        else:
-            role = "seller_rating_buyer"
-            other_user_id = conv.buyer_id
-
-        other_user = db.query(User).filter(User.id == other_user_id).first()
-        # Resolve public IDs
-        user_pid_map = _build_pid_map(db, User, {other_user_id})
-        listing_pid = listing.public_id
-
+        is_buyer = conv.buyer_id == uid
+        other = others[conv.seller_id if is_buyer else conv.buyer_id]
         pending.append(PendingRating(
             conversation_id=conv.public_id,
-            listing_id=listing_pid,
-            listing_title=listing.title,
-            other_user_id=user_pid_map.get(other_user_id, ""),
-            other_user_name=other_user.full_name if other_user else None,
-            role=role,
+            listing_id=listings[conv.listing_id].public_id,
+            listing_title=listings[conv.listing_id].title,
+            other_user_id=other.public_id,
+            other_user_name=other.full_name,
+            role="buyer_rating_seller" if is_buyer else "seller_rating_buyer",
         ))
-
     return pending
 
 
@@ -92,7 +80,7 @@ def submit_rating(
     # Verify current user was part of a conversation about this listing
     conv = db.query(Conversation).filter(
         Conversation.listing_id == listing.id,
-        Conversation.is_sold_to == True,
+        Conversation.is_sold_to.is_(True),
         (Conversation.buyer_id == uid) | (Conversation.seller_id == uid),
     ).first()
     if not conv:
@@ -125,16 +113,10 @@ def submit_rating(
         db.refresh(rating)
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Already rated")
+        raise HTTPException(status_code=409, detail="Already rated") from None
 
-    # Build response with public IDs
-    d = {c.key: getattr(rating, c.key) for c in rating.__table__.columns}
-    listing_pid_map = _build_pid_map(db, Listing, {rating.listing_id})
-    user_pid_map = _build_pid_map(db, User, {rating.rater_id, rating.ratee_id})
-    d["listing_id"] = listing_pid_map.get(rating.listing_id, "")
-    d["rater_id"] = user_pid_map.get(rating.rater_id, "")
-    d["ratee_id"] = user_pid_map.get(rating.ratee_id, "")
-    return d
+    return {**obj_to_dict(rating), "listing_id": listing.public_id,
+            "rater_id": current_user.public_id, "ratee_id": ratee.public_id}
 
 
 @router.get("/user/{user_id}", response_model=UserRatingStats)

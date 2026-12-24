@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
+from app.category_tree import children_by_parent, subtree_ids
 from app.config import get_settings
 from app.database import get_db
 from app.models.category import Category
@@ -53,9 +54,7 @@ class CategoryIndex:
         self.cats = _visible(db)
         self.by_id = {c.id: c for c in self.cats}
         self.by_slug = {c.slug: c for c in self.cats}
-        self.children: dict[int | None, list[Category]] = {}
-        for c in self.cats:
-            self.children.setdefault(c.parent_id, []).append(c)
+        self.children = children_by_parent(self.cats)
         rows = (
             db.query(Listing.category_id, Listing.updated_at)
             .filter(Listing.status == ListingStatus.ACTIVE)
@@ -72,12 +71,7 @@ class CategoryIndex:
                 c = self.by_id.get(c.parent_id) if c.parent_id else None
 
     def subtree_ids(self, cat: Category) -> list[int]:
-        ids, stack = [], [cat]
-        while stack:
-            c = stack.pop()
-            ids.append(c.id)
-            stack.extend(self.children.get(c.id, []))
-        return ids
+        return subtree_ids(self.children, cat.id)
 
     def path(self, cat: Category) -> list[Category]:
         out, c = [], cat
