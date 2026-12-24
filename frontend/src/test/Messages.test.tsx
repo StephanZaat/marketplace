@@ -2,12 +2,16 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import api, { PendingRating } from "../api";
+import Header from "../components/Header";
 import RatingModal from "../components/RatingModal";
 import { LanguageProvider } from "../contexts/LanguageContext";
 import Messages from "../pages/Messages";
 import { apiError, renderAt } from "./helpers";
 
-vi.mock("../contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "me" } }) }));
+vi.mock("../contexts/AuthContext", () => {
+  const session = { user: { id: "me" } }; // the same object every time, like the real one
+  return { useAuth: () => session };
+});
 
 const conv = (id: string, name: string, unread = 0, bodies = [`hello from ${name}`]) => ({
   id, listing_id: "A", buyer_id: `b-${id}`, seller_id: "me", unread_count: unread,
@@ -67,6 +71,13 @@ describe("Messages", () => {
     open("/messages/bob");
     await waitFor(() => expect(calls("/messages/bob")).toBe(1));
     await waitFor(() => expect(within(screen.getByRole("button", { name: /Bob/ })).queryByText("2")).toBeNull());
+  });
+
+  it("updates the unread number in the header right after opening a chat", async () => {
+    answers["/messages/unread"] = { count: 2 };
+    renderAt("/messages/bob", <><Header /><Routes><Route path="/messages/:convId?" element={<Messages />} /></Routes></>);
+    await screen.findByText("hello from Bob", { selector: "p" });
+    await waitFor(() => expect(calls("/messages/unread")).toBe(2));
   });
 
   it("picks up new messages while the page is visible", async () => {

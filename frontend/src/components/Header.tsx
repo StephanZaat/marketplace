@@ -6,6 +6,7 @@ import { useLang } from "../contexts/LanguageContext";
 import { useCurrency } from "../contexts/CurrencyContext";
 import SearchInput from "./SearchInput";
 import api from "../api";
+import { CHAT_READ } from "../hooks/useConversations";
 import { loginUrl } from "../lib/loginRedirect";
 
 export default function Header() {
@@ -23,7 +24,8 @@ export default function Header() {
     };
     fetchUnread();
     const id = setInterval(fetchUnread, 30_000);
-    return () => clearInterval(id);
+    window.addEventListener(CHAT_READ, fetchUnread);
+    return () => { clearInterval(id); window.removeEventListener(CHAT_READ, fetchUnread); };
   }, [user, location.pathname]);
 
   return (

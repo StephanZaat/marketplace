@@ -3,6 +3,8 @@ import api, { Conversation, Message } from "../api";
 import { apiStatus } from "../lib/apiError";
 
 const REFRESH_MS = 20_000;
+/** Sent when a chat was opened, so the header can update its unread number. */
+export const CHAT_READ = "marketplace:chat-read";
 
 /**
  * All conversations plus the open one. The open one is fetched by its id, because
@@ -48,12 +50,15 @@ export function useConversations(openId: string | undefined) {
   useEffect(() => {
     let outdated = false;
     setOpenError(null);
-    loadOpen(() => outdated).then(() => { if (!outdated) loadList(); });
+    loadOpen(() => outdated).then(() => {
+      if (openId) window.dispatchEvent(new Event(CHAT_READ));
+      if (!outdated) loadList();
+    });
     const timer = setInterval(() => {
       if (!document.hidden) loadOpen(() => outdated).then(() => { if (!outdated) loadList(); });
     }, REFRESH_MS);
     return () => { outdated = true; clearInterval(timer); };
-  }, [loadOpen, loadList]);
+  }, [openId, loadOpen, loadList]);
 
   const send = async (conversation: Conversation, body: string) => {
     const { data } = await api.post<Message>(`/messages/${conversation.id}`, { body });
