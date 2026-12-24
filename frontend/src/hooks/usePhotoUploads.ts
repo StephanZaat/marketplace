@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import api from "../api";
 import { useLang } from "../contexts/LanguageContext";
+import { apiErrorMessage } from "../lib/apiError";
+import { shrinkPhoto, UnreadablePhoto } from "../lib/shrinkPhoto";
 
 export const MAX_PHOTOS = 10;
+const AT_A_TIME = 3;
 
 export type SavedPhoto = { id: string; kind: "saved"; url: string };
 export type NewPhoto = {
@@ -55,19 +58,21 @@ export function usePhotoUploads(listingId?: string) {
   const photosRef = useRef(photos);
   photosRef.current = photos;
   const controllers = useRef(new Map<string, AbortController>());
+  const waiting = useRef<(() => Promise<void>)[]>([]);
+  const running = useRef(0);
 
   const patchNew = useCallback((id: string, changes: Partial<NewPhoto>) => {
     setPhotos((prev) => prev.map((p) => (p.id === id && p.kind === "new" ? { ...p, ...changes } : p)));
   }, []);
 
   const upload = useCallback(
-    async (photo: NewPhoto) => {
-      const ctrl = new AbortController();
-      controllers.current.set(photo.id, ctrl);
-      patchNew(photo.id, { status: "uploading", progress: 0 });
-      const form = new FormData();
-      form.append("file", photo.file);
+    async (photo: NewPhoto, ctrl: AbortController) => {
+      if (ctrl.signal.aborted) return; // removed while waiting
       try {
+        const file = await shrinkPhoto(photo.file);
+        if (ctrl.signal.aborted) return;
+        const form = new FormData();
+        form.append("file", file);
         const res = await api.post<UploadResponse>("/uploads", form, {
           signal: ctrl.signal,
           onUploadProgress: (e) => {
@@ -77,16 +82,33 @@ export function usePhotoUploads(listingId?: string) {
         const { key, thumbnail } = res.data;
         patchNew(photo.id, { status: "done", progress: 100, key, thumbnail });
         URL.revokeObjectURL(photo.preview);
-      } catch {
+      } catch (err) {
         if (ctrl.signal.aborted) return; // removed while uploading
         patchNew(photo.id, { status: "error" });
-        toast.error(t.failedToUpload.replace("{name}", photo.file.name));
+        const reason = err instanceof UnreadablePhoto ? t.heicUnreadable : apiErrorMessage(err, "");
+        toast.error(t.failedToUpload.replace("{name}", photo.file.name) + (reason && `: ${reason}`));
       } finally {
-        controllers.current.delete(photo.id);
+        if (controllers.current.get(photo.id) === ctrl) controllers.current.delete(photo.id);
       }
     },
     [patchNew, t],
   );
+
+  /** A few at a time: ten at once makes every one of them slow on a phone. */
+  const next = useCallback(() => {
+    while (running.current < AT_A_TIME && waiting.current.length) {
+      running.current += 1;
+      void waiting.current.shift()!().finally(() => { running.current -= 1; next(); });
+    }
+  }, []);
+
+  const enqueue = useCallback((photo: NewPhoto) => {
+    const ctrl = new AbortController();
+    controllers.current.set(photo.id, ctrl);
+    patchNew(photo.id, { status: "uploading", progress: 0 });
+    waiting.current.push(() => upload(photo, ctrl));
+    next();
+  }, [next, patchNew, upload]);
 
   const addFiles = useCallback(
     (files: FileList | File[] | null) => {
@@ -100,17 +122,17 @@ export function usePhotoUploads(listingId?: string) {
       if (!added.length) return;
       photosRef.current = [...photosRef.current, ...added];
       setPhotos((prev) => [...prev, ...added]);
-      added.forEach((p) => void upload(p));
+      added.forEach(enqueue);
     },
-    [t, upload],
+    [t, enqueue],
   );
 
   const retry = useCallback(
     (id: string) => {
       const p = photosRef.current.find((x) => x.id === id);
-      if (p?.kind === "new" && p.status === "error") void upload(p);
+      if (p?.kind === "new" && p.status === "error") enqueue(p);
     },
-    [upload],
+    [enqueue],
   );
 
   const remove = useCallback(
@@ -153,9 +175,10 @@ export function usePhotoUploads(listingId?: string) {
   }, []);
 
   const uploading = photos.some((p) => p.kind === "new" && p.status === "uploading");
+  const failed = photos.some((p) => p.kind === "new" && p.status === "error");
   const refs = useMemo(() => imageRefs(photos), [photos]);
 
-  return { photos, uploading, refs, addFiles, retry, remove, move, setSaved };
+  return { photos, uploading, failed, refs, addFiles, retry, remove, move, setSaved };
 }
 
 export type PhotoUploads = ReturnType<typeof usePhotoUploads>;

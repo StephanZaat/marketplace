@@ -400,6 +400,8 @@ const es: Translations = {
   alertsSaved: "¡Alertas guardadas!",
   alertsSaveFailed: "No se pudieron guardar las alertas",
   alertsClearAll: "Restablecer alertas",
+  subcategories: "Subcategorías",
+  someSubcategories: "Algunas subcategorías seleccionadas",
   loading: "Cargando…",
 
   // Ratings

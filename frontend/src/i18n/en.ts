@@ -397,6 +397,8 @@ const en = {
   alertsSaved: "Alerts saved!",
   alertsSaveFailed: "Failed to save alerts",
   alertsClearAll: "Reset alerts",
+  subcategories: "Subcategories",
+  someSubcategories: "Some subcategories selected",
   loading: "Loading…",
 
   // Ratings

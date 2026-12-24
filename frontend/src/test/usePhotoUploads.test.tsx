@@ -4,8 +4,11 @@ import toast from "react-hot-toast";
 import { LanguageProvider } from "../contexts/LanguageContext";
 import { MAX_PHOTOS, movePhoto, usePhotoUploads } from "../hooks/usePhotoUploads";
 import api from "../api";
+import { shrinkPhoto, UnreadablePhoto } from "../lib/shrinkPhoto";
+import { apiError } from "./helpers";
 
 vi.mock("../api", () => ({ default: { post: vi.fn(), delete: vi.fn() } }));
+vi.mock("../lib/shrinkPhoto", async (original) => ({ ...(await original<object>()), shrinkPhoto: vi.fn(async (f: File) => f) }));
 vi.mock("react-hot-toast", () => ({ default: { error: vi.fn(), success: vi.fn() } }));
 
 const post = vi.mocked(api.post);
@@ -35,6 +38,7 @@ describe("usePhotoUploads", () => {
     const { result } = setup();
 
     act(() => result.current.addFiles([file("a.jpg")]));
+    await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post).toHaveBeenCalledWith("/uploads", expect.any(FormData), expect.any(Object));
     expect(result.current.uploading).toBe(true);
     expect(result.current.refs).toEqual([]);
@@ -67,6 +71,47 @@ describe("usePhotoUploads", () => {
 
     act(() => result.current.retry(result.current.photos[0].id));
     await waitFor(() => expect(result.current.refs).toEqual(["uploads/u/b.jpg"]));
+  });
+
+  it("sends the smaller version, a few at a time", async () => {
+    const small = file("small.jpg");
+    vi.mocked(shrinkPhoto).mockResolvedValue(small);
+    const answers: ((v: unknown) => void)[] = [];
+    post.mockImplementation(() => new Promise((r) => { answers.push(r); }));
+    const { result } = setup();
+    act(() => result.current.addFiles(["1", "2", "3", "4", "5"].map((n) => file(`${n}.jpg`))));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+    expect((post.mock.calls[0][1] as FormData).get("file")).toMatchObject({ name: "small.jpg" });
+    await act(async () => answers[0](uploaded("k1")));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(4));
+    vi.mocked(shrinkPhoto).mockImplementation(async (f) => f);
+  });
+
+  it("doesn't upload a waiting photo that was removed", async () => {
+    post.mockImplementation(() => new Promise(() => {}));
+    const { result } = setup();
+    act(() => result.current.addFiles(["1", "2", "3", "4"].map((n) => file(`${n}.jpg`))));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+    await act(() => result.current.remove(result.current.photos[3].id));
+    expect(result.current.photos).toHaveLength(3);
+    expect(post).toHaveBeenCalledTimes(3);
+  });
+
+  it("tells why the server refused a photo", async () => {
+    post.mockRejectedValueOnce(apiError(400, "This photo is too large"));
+    const { result } = setup();
+    act(() => result.current.addFiles([file("big.jpg")]));
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(toast.error).toHaveBeenCalledWith("Failed to upload big.jpg: This photo is too large");
+  });
+
+  it("explains what to do with an iPhone photo this browser can't read", async () => {
+    vi.mocked(shrinkPhoto).mockRejectedValueOnce(new UnreadablePhoto());
+    const { result } = setup();
+    act(() => result.current.addFiles([file("a.heic")]));
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(post).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/a\.heic.*HEIC.*JPG/));
   });
 
   it("removing an unsaved upload drops it and deletes the upload by key", async () => {
