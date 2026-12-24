@@ -159,9 +159,41 @@ export const DEFAULT_COUNTRY = PHONE_COUNTRIES[0]; // Aruba +297
 export function splitPhone(value: string): { country: PhoneCountry; number: string } {
   const sorted = [...PHONE_COUNTRIES].sort((a, b) => b.code.length - a.code.length);
   for (const c of sorted) {
-    if (value.startsWith(c.code)) {
+    if (c.code && value.startsWith(c.code)) {
       return { country: c, number: value.slice(c.code.length).trim() };
     }
   }
   return { country: DEFAULT_COUNTRY, number: value };
+}
+
+/**
+ * What someone typed or pasted, as a country and a number. Understands "+297 560 0000",
+ * "00297…" and "297 560 0000" next to a chosen +297. While the country isn't clear yet
+ * ("+2"), `number` keeps the "+" so typing can go on.
+ */
+export function parsePhone(text: string, chosen: PhoneCountry): { country: PhoneCountry; number: string } {
+  const trimmed = text.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (trimmed.startsWith("+") || trimmed.startsWith("00")) {
+    const full = `+${trimmed.startsWith("+") ? digits : digits.slice(2)}`;
+    // Several countries share a code (+1, +599): stay with the chosen one if it fits.
+    const country = [chosen, ...PHONE_COUNTRIES]
+      .filter((c) => c.code && full.startsWith(c.code))
+      .sort((a, b) => b.code.length - a.code.length)[0];
+    return country ? { country, number: full.slice(country.code.length) } : { country: chosen, number: full };
+  }
+  // The code without "+": only when enough follows for it not to be a local number.
+  const code = chosen.code.slice(1);
+  const enough = code.length >= 3 ? 7 : 9;
+  if (digits.startsWith(code) && digits.length >= code.length + enough) {
+    return { country: chosen, number: digits.slice(code.length) };
+  }
+  return { country: chosen, number: digits };
+}
+
+/** As stored: "+31 612345678". The 0 in front of a national number is not dialled from abroad (Italy keeps it). */
+export function formatPhone(country: PhoneCountry, number: string): string {
+  if (number.startsWith("+")) return number.length > 4 ? number : "";
+  const dialled = country.code === "+39" ? number : number.replace(/^0+/, "");
+  return dialled ? `${country.code} ${dialled}` : "";
 }

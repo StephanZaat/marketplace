@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { ChevronDown, Search } from "lucide-react";
-import { PHONE_COUNTRIES, DEFAULT_COUNTRY, splitPhone, type PhoneCountry } from "../lib/phoneCountries";
+import { PHONE_COUNTRIES, formatPhone, parsePhone, splitPhone, type PhoneCountry } from "../lib/phoneCountries";
+import { useLang } from "../contexts/LanguageContext";
 
 interface Props {
   value: string;
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function PhoneInput({ value, onChange, placeholder = "560 0000", id, disabled }: Props) {
+  const { t } = useLang();
   const { country: initialCountry, number: initialNumber } = splitPhone(value);
   const [country, setCountry] = useState<PhoneCountry>(initialCountry);
   const [number, setNumber] = useState(initialNumber);
@@ -19,23 +21,30 @@ export default function PhoneInput({ value, onChange, placeholder = "560 0000", 
   const ref = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // Sync external value changes (e.g. form reset), but don't reset the
-  // country when the number is cleared — keep the user's selected dial code.
+  const emitted = useRef(value);
+
+  // Sync external value changes (e.g. "same for WhatsApp"), not our own: that would undo
+  // what is being typed. Keep the chosen country when the number is cleared.
   useEffect(() => {
+    if (value === emitted.current) return;
+    emitted.current = value;
     const { country: c, number: n } = splitPhone(value);
     if (value) setCountry(c);
     setNumber(n);
   }, [value]);
 
   const emit = (c: PhoneCountry, n: string) => {
-    onChange(n ? `${c.code} ${n}` : "");
+    emitted.current = formatPhone(c, n);
+    onChange(emitted.current);
   };
 
   const handleCountry = (c: PhoneCountry) => {
     setCountry(c);
     setOpen(false);
     setSearch("");
-    emit(c, number);
+    const digits = number.replace(/^\+/, "");
+    setNumber(digits);
+    emit(c, digits);
   };
 
   const q = search.toLowerCase();
@@ -45,10 +54,11 @@ export default function PhoneInput({ value, onChange, placeholder = "560 0000", 
     c.code.includes(q)
   );
 
-  const handleNumber = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const digits = e.target.value.replace(/\D/g, "");
-    setNumber(digits);
-    emit(country, digits);
+  const handleNumber = (text: string) => {
+    const parsed = parsePhone(text, country);
+    setCountry(parsed.country);
+    setNumber(parsed.number);
+    emit(parsed.country, parsed.number);
   };
 
   // Focus search input when dropdown opens
@@ -66,14 +76,6 @@ export default function PhoneInput({ value, onChange, placeholder = "560 0000", 
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  // Default to +297 when component first mounts with no value
-  useEffect(() => {
-    if (!value) {
-      setCountry(DEFAULT_COUNTRY);
-      setNumber("");
-    }
-  }, []);  // eslint-disable-line react-hooks/exhaustive-deps
-
   return (
     <div ref={ref} className={`flex gap-2 ${disabled ? "opacity-50 pointer-events-none" : ""}`}>
       {/* Country code dropdown */}
@@ -81,6 +83,8 @@ export default function PhoneInput({ value, onChange, placeholder = "560 0000", 
         <button
           type="button"
           onClick={() => setOpen(o => !o)}
+          aria-label={`${t.countryCode}: ${country.name} ${country.code}`}
+          aria-expanded={open}
           className="input flex items-center gap-1.5 px-3 min-w-[5.5rem] text-sm"
         >
           <span className="text-base leading-none">{country.flag}</span>
@@ -97,7 +101,8 @@ export default function PhoneInput({ value, onChange, placeholder = "560 0000", 
                   type="text"
                   value={search}
                   onChange={e => setSearch(e.target.value)}
-                  placeholder="Search country…"
+                  placeholder={t.searchCountry}
+                  aria-label={t.searchCountry}
                   className="w-full text-sm text-gray-700 outline-none placeholder-gray-400"
                 />
               </div>
@@ -131,9 +136,10 @@ export default function PhoneInput({ value, onChange, placeholder = "560 0000", 
         id={id}
         type="tel"
         value={number}
-        onChange={handleNumber}
+        onChange={(e) => handleNumber(e.target.value)}
+        autoComplete="tel"
         placeholder={placeholder}
-        className="input flex-1 text-sm"
+        className="input flex-1 min-w-0 text-sm"
       />
     </div>
   );

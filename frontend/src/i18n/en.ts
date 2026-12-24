@@ -281,7 +281,6 @@ const en = {
   sameForWhatsapp: "Same for WhatsApp",
   spokenHeader: "Spoken",
   spokenTooltip: "Languages you speak — shown on your profile and listings so buyers can contact you in their preferred language.",
-  spokenRequired: "Please select at least one language.",
   siteHeader: "Site",
   siteTooltip: "Use this language for the website interface.",
   profileUpdated: "Profile updated",

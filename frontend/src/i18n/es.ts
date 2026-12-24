@@ -284,7 +284,6 @@ const es: Translations = {
   sameForWhatsapp: "Igual para WhatsApp",
   spokenHeader: "Hablado",
   spokenTooltip: "Idiomas que hablas — se muestran en tu perfil y anuncios para que los compradores puedan contactarte en su idioma preferido.",
-  spokenRequired: "Por favor selecciona al menos un idioma.",
   siteHeader: "Sitio",
   siteTooltip: "Usa este idioma para la interfaz del sitio web.",
   profileUpdated: "Perfil actualizado",
