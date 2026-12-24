@@ -66,3 +66,33 @@ describe("Settings", () => {
   });
 });
 
+describe("Delete my account", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => vi.restoreAllMocks());
+
+  const ask = () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    return screen.getByRole("button", { name: "Delete permanently" });
+  };
+
+  it("only deletes after the email address is typed, then logs out", async () => {
+    const del = vi.spyOn(api, "delete").mockResolvedValue({ data: null });
+    const button = ask();
+    expect(button).toBeDisabled();
+    fill("Type your email address to confirm", " ANN@b.co ");
+    await act(async () => { fireEvent.click(button); });
+    expect(del).toHaveBeenCalledWith("/users/me");
+    expect(auth.logout).toHaveBeenCalled();
+    expect(screen.getByTestId("address")).toHaveTextContent(/^\/$/);
+  });
+
+  it("stays logged in and says so when it fails", async () => {
+    vi.spyOn(api, "delete").mockRejectedValue(apiError());
+    const button = ask();
+    fill("Type your email address to confirm", "ann@b.co");
+    await act(async () => { fireEvent.click(button); });
+    expect(screen.getByRole("alert")).toHaveTextContent("Your account was not deleted. Please try again.");
+    expect(auth.logout).not.toHaveBeenCalled();
+  });
+});

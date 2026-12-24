@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import api, { UserMe } from "../api";
 import AvatarSection from "../components/settings/AvatarSection";
 import ContactNumber from "../components/settings/ContactNumber";
+import DeleteAccount from "../components/settings/DeleteAccount";
 import LanguagePicker from "../components/settings/LanguagePicker";
 import WhatsAppIcon from "../components/WhatsAppIcon";
 import { useAuth } from "../contexts/AuthContext";
@@ -28,6 +29,7 @@ export default function Settings() {
   return (
     <div className="max-w-lg mx-auto px-4 sm:px-6 py-10">
       <ProfileForm user={user} />
+      <DeleteAccount email={user.email} />
     </div>
   );
 }
