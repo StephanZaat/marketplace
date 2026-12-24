@@ -1,11 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAdminAuth } from "../../contexts/AdminAuthContext";
 import toast from "react-hot-toast";
 import { apiErrorMessage } from "../../lib/apiError";
 
 export default function AdminLogin() {
-  const { login, verifyTotp, totpRequired } = useAdminAuth();
+  const { admin, login, verifyTotp, totpRequired } = useAdminAuth();
   const navigate = useNavigate();
 
   const [username, setUsername] = useState("");
@@ -13,14 +13,15 @@ export default function AdminLogin() {
   const [totpCode, setTotpCode] = useState("");
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (admin) navigate("/admin", { replace: true });
+  }, [admin, navigate]);
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     try {
-      const result = await login(username, password);
-      if (!result.totpRequired) {
-        navigate("/admin");
-      }
+      await login(username, password);
     } catch (err: any) {
       toast.error(apiErrorMessage(err, "Login failed"));
     } finally {
@@ -33,7 +34,6 @@ export default function AdminLogin() {
     setLoading(true);
     try {
       await verifyTotp(totpCode);
-      navigate("/admin");
     } catch (err: any) {
       toast.error(apiErrorMessage(err, "Invalid code"));
     } finally {

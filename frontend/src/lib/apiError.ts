@@ -1,3 +1,8 @@
+/** The HTTP status of a failed request; undefined when there was no answer at all. */
+export function apiStatus(err: unknown): number | undefined {
+  return (err as { response?: { status?: number } })?.response?.status;
+}
+
 /**
  * A user-facing message from an API error. FastAPI returns `detail` as a string
  * for HTTPException but as a list of objects for validation errors (422);

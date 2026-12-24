@@ -1,50 +1,56 @@
-import { useRef, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FriendlyCaptchaSDK, WidgetHandle } from "@friendlycaptcha/sdk";
 
 const SITEKEY = import.meta.env.VITE_FRIENDLY_CAPTCHA_SITEKEY ?? "";
+const WAIT_MS = 30_000; // it may ask for a click
 
+/**
+ * Put `containerRef` on an empty element. `takeResponse` waits until the captcha is
+ * solved (`waiting` is true meanwhile) and resets it: every response is accepted only once.
+ */
 export function useFriendlyCaptcha() {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [container, containerRef] = useState<HTMLElement | null>(null);
   const widgetRef = useRef<WidgetHandle | null>(null);
-  const responseRef = useRef<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
 
   useEffect(() => {
-    if (!SITEKEY || !containerRef.current) return;
-
-    const sdk = new FriendlyCaptchaSDK();
-    const widget = sdk.createWidget({
-      element: containerRef.current,
-      sitekey: SITEKEY,
-      apiEndpoint: "global",
+    if (!SITEKEY || !container) return;
+    const widget = new FriendlyCaptchaSDK().createWidget({
+      element: container, sitekey: SITEKEY, apiEndpoint: "global", startMode: "auto",
     });
-
-    widget.addEventListener("frc:widget.complete", (event: any) => {
-      responseRef.current = event.detail.response;
-    });
-
-    widget.addEventListener("frc:widget.expire", () => {
-      responseRef.current = null;
-    });
-
-    widget.addEventListener("frc:widget.error", () => {
-      responseRef.current = null;
-    });
-
     widgetRef.current = widget;
+    return () => { widget.destroy(); widgetRef.current = null; };
+  }, [container]);
 
-    return () => {
-      widget.destroy();
-      widgetRef.current = null;
-      responseRef.current = null;
+  const takeResponse = useCallback(async (): Promise<string | null> => {
+    const widget = widgetRef.current;
+    if (!widget) return null; // no captcha in this environment
+    let response: string | null;
+    if (widget.getState() === "completed") {
+      response = widget.getResponse();
+    } else {
+      setWaiting(true);
+      response = await solved(widget);
+      setWaiting(false);
+    }
+    widget.reset();
+    return response;
+  }, []);
+
+  return { containerRef, takeResponse, waiting };
+}
+
+/** The response once the captcha is solved, or null when that takes too long. */
+function solved(widget: WidgetHandle): Promise<string | null> {
+  return new Promise((resolve) => {
+    const done = (response: string | null) => {
+      clearTimeout(timer);
+      widget.removeEventListener("frc:widget.complete", onComplete);
+      resolve(response);
     };
-  }, []);
-
-  const getResponse = useCallback(() => responseRef.current, []);
-
-  const reset = useCallback(() => {
-    responseRef.current = null;
-    widgetRef.current?.reset();
-  }, []);
-
-  return { containerRef, getResponse, reset };
+    const onComplete = () => done(widget.getResponse());
+    const timer = setTimeout(() => done(null), WAIT_MS);
+    widget.addEventListener("frc:widget.complete", onComplete);
+    if (["reset", "unactivated", "expired", "error"].includes(widget.getState())) widget.start();
+  });
 }

@@ -19,6 +19,7 @@ export default function Footer() {
           {/* Links */}
           <div className="flex items-center gap-4 text-xs text-ocean-400">
             <Link to="/contact" className="hover:text-ocean-200 transition-colors">{t.contactUs}</Link>
+            <Link to="/privacy" className="hover:text-ocean-200 transition-colors">{t.privacy}</Link>
             <span className="text-ocean-600">© {new Date().getFullYear()} Marketplace.aw</span>
           </div>
         </div>

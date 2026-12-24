@@ -50,8 +50,10 @@ def visitor_hash(secret: str, ip: str, ua: str, day: date) -> str:
 
 
 def clean_path(path: str) -> str:
+    """The page without its query, and without whose chat or profile it was."""
     path = (path or "/").split("?", 1)[0].split("#", 1)[0]
-    return ("/" + path.lstrip("/"))[:300]
+    path = "/" + path.lstrip("/")
+    return re.sub(r"^/(messages|profile)/.+", r"/\1/…", path)[:300]
 
 
 def source_of(referrer: str | None, utm_source: str | None, own_hosts: set[str]) -> str | None:

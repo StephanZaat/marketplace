@@ -1,38 +1,7 @@
-import axios from "axios";
+import { createClient } from "./lib/httpClient";
 import { loginUrl } from "./lib/loginRedirect";
 
-const api = axios.create({
-  baseURL: "/api",
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-api.interceptors.response.use(
-  (res) => {
-    // Sliding session: the backend sends a renewed token while the old one is in use
-    const renewed = res.headers["x-refreshed-token"];
-    if (renewed && localStorage.getItem("token")) localStorage.setItem("token", renewed);
-    return res;
-  },
-  (err) => {
-    const status = err.response?.status;
-    const url: string = err.config?.url ?? "";
-    const hasToken = !!localStorage.getItem("token");
-    // Only force-logout on 401 when the user has a stored token and
-    // it's not a background poll (unread count) — those silently fail
-    if (status === 401 && hasToken && !url.includes("/messages/unread") && !url.includes("/auth/me")) {
-      localStorage.removeItem("token");
-      window.location.href = loginUrl();
-    }
-    return Promise.reject(err);
-  }
-);
+const api = createClient("token", () => { window.location.href = loginUrl(); });
 
 export default api;
 
@@ -117,6 +86,7 @@ export interface Listing {
   contact_method: string | null;
   images: string[];
   thumbnail: string | null;
+  thumbnails: string[]; // one per photo
   attributes: Record<string, unknown>;
   view_count: number;
   created_at: string;

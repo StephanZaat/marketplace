@@ -29,6 +29,7 @@ const baseListing: Listing = {
   contact_method: null,
   images: [],
   thumbnail: null,
+  thumbnails: [],
   attributes: {},
   view_count: 42,
   category_icon: null,

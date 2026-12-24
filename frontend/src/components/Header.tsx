@@ -40,7 +40,6 @@ export default function Header() {
           <SearchInput
             className="flex-1 max-w-lg hidden md:block"
             inputClassName="w-full pl-10 pr-8 py-2 bg-gray-50 border border-gray-200 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-ocean-500 focus:border-transparent focus:bg-white transition-colors"
-            placeholder={t.searchPlaceholder}
             syncUrl
           />
 
@@ -72,7 +71,7 @@ export default function Header() {
                   <PlusCircle className="w-4 h-4" />
                   {t.sell}
                 </Link>
-                <Link to="/messages" className="relative p-2 text-gray-500 hover:text-ocean-600 hover:bg-ocean-50 rounded-full transition-colors">
+                <Link to="/messages" aria-label={t.messages} className="relative p-2 text-gray-500 hover:text-ocean-600 hover:bg-ocean-50 rounded-full transition-colors">
                   <MessageCircle className="w-5 h-5" />
                   {unreadCount > 0 && (
                     <span className="absolute top-0.5 right-0.5 min-w-[1.1rem] h-[1.1rem] bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none px-0.5">
@@ -94,6 +93,7 @@ export default function Header() {
                   onClick={logout}
                   className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
                   title={t.logOut}
+                  aria-label={t.logOut}
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
@@ -107,7 +107,7 @@ export default function Header() {
             )}
           </nav>
 
-          <button className="md:hidden p-2 rounded-full hover:bg-gray-100 transition-colors" onClick={() => setMenuOpen(!menuOpen)}>
+          <button aria-label={menuOpen ? t.closeMenu : t.openMenu} aria-expanded={menuOpen} className="md:hidden p-2 rounded-full hover:bg-gray-100 transition-colors" onClick={() => setMenuOpen(!menuOpen)}>
             {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
@@ -117,8 +117,7 @@ export default function Header() {
         <div className="md:hidden border-t border-gray-100 bg-white px-4 py-4 space-y-3 shadow-lg">
           <SearchInput
             inputClassName="w-full pl-10 pr-8 py-2.5 bg-gray-50 border border-gray-200 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-ocean-500"
-            placeholder={t.searchPlaceholder}
-            onSubmit={() => setMenuOpen(false)}
+            onDone={() => setMenuOpen(false)}
           />
           {user ? (
             <>

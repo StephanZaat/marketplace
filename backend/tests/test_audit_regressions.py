@@ -12,6 +12,7 @@ from app.database import engine
 from app.models.listing import Listing, ListingStatus
 from app.models.user import User
 from app.storage import _IMAGES_DIR
+from app.traffic import clean_path
 
 
 @pytest.fixture()
@@ -277,3 +278,11 @@ def test_every_photo_has_a_thumbnail(auth_client, listing_payload):
 def test_blank_profile_fields_are_stored_as_missing(auth_client):
     me = auth_client.patch("/api/users/me", json={"full_name": "  ", "phone": ""}).json()
     assert me["full_name"] is None and me["phone"] is None
+
+
+@pytest.mark.parametrize("path, stored", [
+    ("/messages/abc123", "/messages/…"), ("/profile/abc123", "/profile/…"),
+    ("/messages", "/messages"), ("/listings/abc123", "/listings/abc123"),
+])
+def test_visitor_numbers_dont_say_whose_page_it_was(path, stored):
+    assert clean_path(path) == stored

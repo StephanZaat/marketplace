@@ -1,61 +1,34 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import React, { createContext, useContext, useEffect, ReactNode } from "react";
 import api, { UserMe } from "../api";
-import { useLang, Lang } from "./LanguageContext";
+import { useSession } from "../hooks/useSession";
+import { useLang } from "./LanguageContext";
 
 interface AuthContextType {
   user: UserMe | null;
   token: string | null;
+  /** A session exists but we don't know the user yet: don't treat them as logged out. */
   loading: boolean;
-  login: (token: string) => Promise<UserMe>;
+  /** Start a session; `user` follows once the server has confirmed it. */
+  login: (token: string) => void;
   logout: () => void;
+  /** After saving the profile, with what the server returned. */
+  updateUser: (user: UserMe) => void;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserMe | null>(null);
-  const [token, setToken] = useState<string | null>(localStorage.getItem("token"));
-  const [loading, setLoading] = useState(true);
+  const { user, token, loading, start, end, setUser } =
+    useSession<UserMe>("token", () => api.get<UserMe>("/auth/me").then((r) => r.data));
   const { setLang } = useLang();
 
-  const applyUserLang = (u: UserMe) => {
-    const pref = u.preferred_language as Lang | null;
-    if (pref === "en" || pref === "es") setLang(pref);
-  };
-
+  const preferred = user?.preferred_language;
   useEffect(() => {
-    if (token) {
-      api.get<UserMe>("/auth/me")
-        .then((res) => { setUser(res.data); applyUserLang(res.data); })
-        .catch(() => {
-          localStorage.removeItem("token");
-          setToken(null);
-        })
-        .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
-  }, [token]);
-
-  const login = async (newToken: string): Promise<UserMe> => {
-    localStorage.setItem("token", newToken);
-    setToken(newToken);
-    const res = await api.get<UserMe>("/auth/me", {
-      headers: { Authorization: `Bearer ${newToken}` },
-    });
-    setUser(res.data);
-    applyUserLang(res.data);
-    return res.data;
-  };
-
-  const logout = () => {
-    localStorage.removeItem("token");
-    setToken(null);
-    setUser(null);
-  };
+    if (preferred === "en" || preferred === "es") setLang(preferred);
+  }, [user?.id, preferred]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login: start, logout: end, updateUser: setUser }}>
       {children}
     </AuthContext.Provider>
   );
