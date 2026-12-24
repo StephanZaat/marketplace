@@ -42,6 +42,13 @@ async def _run_checks() -> None:
         warning_threshold = now - timedelta(days=_EXPIRY_DAYS - _WARNING_DAYS_BEFORE)
         expiry_cutoff = now - timedelta(days=_EXPIRY_DAYS)
 
+        # Renewed or edited since the last warning: it has a full period again,
+        # so it must be warned again before it expires.
+        db.query(Listing).filter(
+            Listing.reminder_sent.is_(True), Listing.updated_at > warning_threshold,
+        ).update({Listing.reminder_sent: False, Listing.updated_at: Listing.updated_at}, synchronize_session=False)
+        db.commit()
+
         due_for_warning = (
             db.query(Listing)
             .filter(
@@ -58,7 +65,9 @@ async def _run_checks() -> None:
             seller = db.query(User).filter(User.id == listing.seller_id).first()
             if seller:
                 await mail.send_listing_expiry_warning(seller, listing)
-                listing.reminder_sent = True
+                # Keep updated_at: the warning itself must not restart the clock.
+                db.query(Listing).filter(Listing.id == listing.id).update(
+                    {Listing.reminder_sent: True, Listing.updated_at: Listing.updated_at}, synchronize_session=False)
                 db.commit()
                 logger.info("Sent expiry warning for listing %d", listing.id)
 
@@ -146,7 +155,7 @@ async def _run_digest() -> None:
 
         # Build and send digest per user
         for user_id, subscribed_cats in user_alert_cats.items():
-            user = db.query(User).filter(User.id == user_id).first()
+            user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
             if not user:
                 continue
 
@@ -207,6 +216,20 @@ def _prune_page_views(keep_days: int = 400) -> None:
         db.close()
 
 
+def _prune_login_codes() -> None:
+    from app.login_codes import prune_login_codes
+    db = SessionLocal()
+    try:
+        prune_login_codes(db)
+    finally:
+        db.close()
+
+
+def _seconds_to_next_run(now: datetime) -> int:
+    """Until one minute past the next hour. A fixed sleep drifts and can skip the digest's hour."""
+    return _CHECK_INTERVAL - (now.minute * 60 + now.second) + 60
+
+
 def _prune_uploads() -> None:
     """Unattached instant uploads older than a day (see app.pending_uploads)."""
     from app.config import get_settings
@@ -241,8 +264,11 @@ async def run_scheduler() -> None:
 
         if leader is not None:
             await _run_checks()
-            _prune_page_views()
-            _prune_uploads()
+            for job in (_prune_page_views, _prune_uploads, _prune_login_codes):
+                try:
+                    await asyncio.to_thread(job)
+                except Exception:  # one failing clean-up must not stop the scheduler for good
+                    logger.exception("%s failed", job.__name__)
 
             now = datetime.now(timezone.utc)
             if now.hour == _DIGEST_HOUR and now.day != last_digest_day:
@@ -250,4 +276,4 @@ async def run_scheduler() -> None:
                 last_digest_day = now.day
                 logger.info("Daily digest sent (day=%d)", now.day)
 
-        await asyncio.sleep(_CHECK_INTERVAL)
+        await asyncio.sleep(_seconds_to_next_run(datetime.now(timezone.utc)))
