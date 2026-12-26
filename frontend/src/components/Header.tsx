@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { MessageCircle, PlusCircle, User, Menu, X, LogOut } from "lucide-react";
+import { MessageCircle, PlusCircle, User, Menu, X } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLang } from "../contexts/LanguageContext";
 import { useCurrency } from "../contexts/CurrencyContext";
@@ -91,14 +91,6 @@ export default function Header() {
                   )}
                   <span className="hidden lg:block">{user.full_name}</span>
                 </Link>
-                <button
-                  onClick={logout}
-                  className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"
-                  title={t.logOut}
-                  aria-label={t.logOut}
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
               </>
             ) : (
               <>

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import { ArrowDownToLine, Phone } from "lucide-react";
+import { ArrowDownToLine, LogOut, Phone } from "lucide-react";
 import toast from "react-hot-toast";
 import api, { UserMe } from "../api";
 import AvatarSection from "../components/settings/AvatarSection";
@@ -24,11 +24,21 @@ interface FormData {
 const list = (text: string | null) => (text ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 
 export default function Settings() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const { t } = useLang();
+  const navigate = useNavigate();
   if (!user) return null; // RequireAuth shows this page to users only
   return (
     <div className="max-w-lg mx-auto px-4 sm:px-6 py-10">
       <ProfileForm user={user} />
+      <button
+        type="button"
+        // Both in one go: with only the logout done, this page would ask to log in
+        onClick={() => startTransition(() => { navigate("/"); logout(); })}
+        className="btn-secondary w-full justify-center gap-2 mt-6"
+      >
+        <LogOut className="w-4 h-4" aria-hidden /> {t.logOut}
+      </button>
       <DeleteAccount email={user.email} />
     </div>
   );
