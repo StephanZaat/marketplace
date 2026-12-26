@@ -39,4 +39,13 @@ describe("Home", () => {
     const links = screen.getAllByRole("link", { name: "View all" }).map((a) => a.getAttribute("href"));
     expect(links).toContain("/listings?sort=views-desc");
   });
+
+  it("shows how many items were sold, with a + only on rounded numbers", async () => {
+    vi.spyOn(api, "get").mockImplementation(async (url) => ({
+      data: url === "/listings/stats" ? { active_listings: 20, active_sellers: 4, sold_listings: 7 } : [],
+    }));
+    await act(async () => { renderAt("/", <Home />); });
+    expect(screen.getByText("Items sold").parentElement).toHaveTextContent(/^7Items sold$/);
+    expect(screen.getByText("Active listings").parentElement).toHaveTextContent(/^20\+Active listings$/);
+  });
 });

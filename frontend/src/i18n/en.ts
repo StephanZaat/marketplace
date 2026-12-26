@@ -33,6 +33,7 @@ const en = {
   // Home – stats
   activeListings: "Active listings",
   registeredSellers: "Registered sellers",
+  itemsSold: "Items sold",
   zeroFees: "Zero fees, always",
 
   // Home – categories

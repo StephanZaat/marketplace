@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ShieldCheck, MessageCircle, TrendingUp,
-  Tag, ChevronRight, ChevronDown, Zap, Users, ArrowUpDown, Star,
+  Tag, ChevronRight, ChevronDown, Zap, Users, ArrowUpDown, Star, CheckCircle,
 } from "lucide-react";
 import api, { Listing, catName } from "../api";
 import CatIcon from "../components/CatIcon";
@@ -16,6 +16,15 @@ const CATS_INITIAL = 14;
 
 /** One row of ads. `null` while loading, "error" when that failed. */
 type Section = Listing[] | null | "error";
+
+interface Stats { active_listings: number; active_sellers: number; sold_listings: number }
+
+/** The server rounds down to tens from 10 up; smaller numbers are exact. */
+function statValue(n: number | undefined): string {
+  if (n === undefined) return "…";
+  if (n === 0) return "–";
+  return n < 10 ? String(n) : `${n}+`;
+}
 
 function useSection(query: string): [Section, () => void] {
   const [section, setSection] = useState<Section>(null);
@@ -35,10 +44,10 @@ export default function Home() {
   const tree = useCategoryTree();
   const [showAllCats, setShowAllCats] = useState(false);
   const [catSort, setCatSort] = useState<"popular" | "alpha">("popular");
-  const [stats, setStats] = useState<{ active_listings: number; active_sellers: number } | null>(null);
+  const [stats, setStats] = useState<Stats | null>(null);
 
   useEffect(() => {
-    api.get<{ active_listings: number; active_sellers: number }>("/listings/stats").then((r) => setStats(r.data)).catch(() => {});
+    api.get<Stats>("/listings/stats").then((r) => setStats(r.data)).catch(() => {});
   }, []);
 
   const sortedTree = catSort === "popular"
@@ -104,13 +113,14 @@ export default function Home() {
 
       {/* ── Stats bar ────────────────────────────────────────────────────────── */}
       <section className="bg-ocean-800 text-white">
-        <div className="max-w-5xl mx-auto px-4 grid grid-cols-3 divide-x divide-ocean-700">
+        <div className="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-px bg-ocean-700">
           {[
-            { icon: Tag,   value: stats ? (stats.active_listings > 0 ? `${stats.active_listings}+` : "–") : "…", label: t.activeListings },
-            { icon: Users, value: stats ? (stats.active_sellers > 0 ? `${stats.active_sellers}+` : "–") : "…", label: t.registeredSellers },
-            { icon: Zap,   value: t.free,  label: t.zeroFees },
+            { icon: Tag,         value: statValue(stats?.active_listings), label: t.activeListings },
+            { icon: CheckCircle, value: statValue(stats?.sold_listings),   label: t.itemsSold },
+            { icon: Users,       value: statValue(stats?.active_sellers),  label: t.registeredSellers },
+            { icon: Zap,         value: t.free,                            label: t.zeroFees },
           ].map(({ icon: Icon, value, label }) => (
-            <div key={label} className="flex flex-col sm:flex-row items-center justify-center gap-2 py-3 px-4 text-center sm:text-left">
+            <div key={label} className="bg-ocean-800 flex flex-col sm:flex-row items-center justify-center gap-2 py-3 px-4 text-center sm:text-left">
               <div className="w-7 h-7 rounded-full bg-ocean-700 flex items-center justify-center shrink-0">
                 <Icon className="w-3.5 h-3.5 text-sand-300" />
               </div>

@@ -36,6 +36,7 @@ const es: Translations = {
   // Home – stats
   activeListings: "Anuncios activos",
   registeredSellers: "Vendedores registrados",
+  itemsSold: "Artículos vendidos",
   zeroFees: "Sin comisiones, siempre",
 
   // Home – categories

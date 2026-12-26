@@ -210,3 +210,10 @@ class TestStats:
         resp = auth_client.get("/api/listings/stats")
         assert resp.status_code == 200
         assert resp.json()["active_listings"] == 0
+
+    def test_stats_counts_sold_items(self, auth_client, created_listing):
+        assert auth_client.get("/api/listings/stats").json()["sold_listings"] == 0
+        auth_client.patch(f"/api/listings/{created_listing['id']}", json={"status": "sold"})
+        data = auth_client.get("/api/listings/stats").json()
+        assert data["sold_listings"] == 1
+        assert data["active_listings"] == 0

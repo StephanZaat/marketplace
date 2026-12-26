@@ -42,6 +42,9 @@ def get_stats(db: Session = Depends(get_db)):
     seller_count = db.query(func.count(func.distinct(Listing.seller_id))).filter(
         Listing.status == ListingStatus.ACTIVE
     ).scalar()
+    sold_count = db.query(func.count(Listing.id)).filter(
+        Listing.status == ListingStatus.SOLD
+    ).scalar()
     # Round down to nearest 10, minimum 1 if any exist
     def round10(n: int) -> int:
         if n == 0:
@@ -51,6 +54,7 @@ def get_stats(db: Session = Depends(get_db)):
     return {
         "active_listings": round10(listing_count),
         "active_sellers": round10(seller_count),
+        "sold_listings": round10(sold_count),
     }
 
 
